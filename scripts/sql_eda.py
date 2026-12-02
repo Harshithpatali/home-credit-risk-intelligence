@@ -144,6 +144,13 @@ def main() -> None:
                         raise RuntimeError(f"R2 report verification failed: {key}")
             print(f"SQL EDA SUCCESS: train={train_rows:,}, test={test_rows:,}, "
                   f"numeric_features={len(numeric)}, default_rate={default_rate:.6f}")
+            print("TOP MISSINGNESS (column, percent):")
+            for item in missingness[:20]:
+                print(f"  {item['column']}: {item['missing_pct']:.3f}%")
+            print("TOP UNIVARIATE ASSOCIATIONS BY ABSOLUTE STANDARDIZED MEAN DIFFERENCE:")
+            for item in association[:20]:
+                value = item["standardized_mean_difference"]
+                print(f"  {item['feature']}: SMD={value:.5f}" if value is not None else f"  {item['feature']}: SMD=NA")
             print("R2 EDA REPORTS VERIFIED: analysis/latest and run-specific reports.")
         finally:
             con.close()
