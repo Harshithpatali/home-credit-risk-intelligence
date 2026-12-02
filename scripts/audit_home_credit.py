@@ -185,7 +185,22 @@ def main() -> None:
         finally:
             con.close()
 
-        summary_df = pl.DataFrame(summaries)
+        summary_csv_rows = []
+        for item in summaries:
+            key_audit = item["key_audit"] or {}
+            summary_csv_rows.append({
+                "file": item["file"],
+                "row_count": item["row_count"],
+                "column_count": item["column_count"],
+                "null_cells": item["null_cells"],
+                "key_column": key_audit.get("column"),
+                "key_null_count": key_audit.get("null_count"),
+                "key_distinct_count": key_audit.get("distinct_count"),
+                "key_duplicate_rows": key_audit.get("duplicate_rows"),
+                "target_distribution_json": json.dumps(item["target_distribution"])
+                if item["target_distribution"] is not None else None,
+            })
+        summary_df = pl.DataFrame(summary_csv_rows)
         columns_df = pl.DataFrame(all_columns)
         integrity_df = pl.DataFrame(integrity)
         out_summary = root / "table_summary.csv"
