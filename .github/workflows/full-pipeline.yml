@@ -1,0 +1,51 @@
+name: Full Home Credit Pipeline
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-credit-full-pipeline
+  cancel-in-progress: false
+
+jobs:
+  end-to-end:
+    runs-on: ubuntu-latest
+    timeout-minutes: 900
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET: home-credit-risk-data
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install all project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Validate private R2 credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT_URL; do
+            test -n "${!name:-}" || { echo "::error::Missing required secret for $name"; exit 1; }
+          done
+      - name: Stage 1 — source audit and Parquet processing
+        run: python scripts/statistical_investigation.py
+      - name: Stage 2 — customer-level feature engineering
+        run: python scripts/feature_engineering.py
+      - name: Stage 3 — SQL-led EDA and risk profiling
+        run: python scripts/sql_eda.py
+      - name: Stage 4 — model benchmark and test scoring
+        run: python scripts/train_models.py

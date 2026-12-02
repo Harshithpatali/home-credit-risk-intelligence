@@ -1,13 +1,6 @@
 name: R2 Verification and Feature Engineering
 
 on:
-  workflow_run:
-    workflows:
-      - Statistical Investigation and Parquet Processing
-    types:
-      - completed
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:

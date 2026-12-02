@@ -1,13 +1,7 @@
 name: Model Benchmark and Risk Scoring
 
 on:
-  workflow_run:
-    workflows:
-      - SQL EDA and Risk Profiling
-    types:
-      - completed
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
   contents: read

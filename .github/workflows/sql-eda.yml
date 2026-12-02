@@ -1,13 +1,7 @@
 name: SQL EDA and Risk Profiling
 
 on:
-  workflow_run:
-    workflows:
-      - R2 Verification and Feature Engineering
-    types:
-      - completed
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
   contents: read

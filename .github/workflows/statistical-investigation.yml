@@ -1,9 +1,6 @@
 name: Statistical Investigation and Parquet Processing
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
