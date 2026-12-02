@@ -36,8 +36,7 @@ EXPECTED_FILES = {
 
 def require_environment() -> str:
     required = (
-        "KAGGLE_USERNAME",
-        "KAGGLE_KEY",
+        "KAGGLE_API_TOKEN",
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",
         "R2_ENDPOINT_URL",
