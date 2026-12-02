@@ -128,3 +128,6 @@ No raw or processed dataset files are committed to Git. The GitHub-hosted runner
 - [x] Add R2 object verification and customer-level feature engineering
 - [ ] Review engineered feature distributions and missingness
 - [ ] Build leakage-safe model training and validation pipeline
+
+
+> Engineering note: the feature-engineering stage is being validated against the current `main` revision before downstream EDA and modelling jobs are enabled.
