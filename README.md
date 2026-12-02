@@ -82,6 +82,30 @@ The **Statistical Investigation and Parquet Processing** workflow runs automatic
 
 The processed Parquet tables use DuckDB's inferred source schema; exact column types, row counts, object sizes and SHA-256 checksums are recorded in the processed manifest. Candidate sentinel values are reported, not automatically replaced. The documentation dictionary and sample submission remain in `raw/` and are excluded from modelling Parquet.
 
+
+### R2 verification and customer-level feature engineering
+
+The **R2 Verification and Feature Engineering** workflow runs on every push to `main` and can be started manually. It:
+
+1. Checks that all eight processed Parquet source objects exist in R2 and match the manifest's object sizes and SHA-256 hashes.
+2. Maps credit-card, instalment and POS cash history through `SK_ID_PREV` to `SK_ID_CURR`; maps bureau-balance history through `SK_ID_BUREAU`.
+3. Aggregates every one-to-many history source to one row per customer before joining it to the application tables.
+4. Creates count, mean, minimum, maximum, sum and sample-standard-deviation features for numeric history columns.
+5. Verifies customer-key uniqueness, train/test feature-column alignment and that `TARGET` exists only in training.
+6. Uploads run-specific and latest engineered Parquet outputs and a feature manifest to R2. Each output is checked with an R2 HEAD request and object-size comparison after upload.
+
+#### R2 feature layout
+
+- `features/runs/<run-id>/features_train.parquet`
+- `features/runs/<run-id>/features_test.parquet`
+- `features/runs/<run-id>/feature_manifest.json`
+- `features/latest/features_train.parquet`
+- `features/latest/features_test.parquet`
+- `features/latest/feature_manifest.json`
+
+This phase deliberately does not impute missing values, replace sentinel values, encode categorical variables, scale features or select features using the target. Those decisions belong to the subsequent modelling pipeline and must be fitted on training data only.
+
+
 No raw or processed dataset files are committed to Git. The GitHub-hosted runner uses temporary disk for processing; R2 remains the persistent data store.
 
 ### Important
@@ -99,5 +123,8 @@ No raw or processed dataset files are committed to Git. The GitHub-hosted runner
 - [x] Add raw-data and secret exclusions to .gitignore
 - [x] Run first ingestion and verify all 10 R2 objects and the manifest
 - [x] Add reproducible R2 integrity checks and DuckDB/Polars profiling workflow
-- [ ] Validate data-quality findings and cross-table relationships
-- [ ] Create analytical Parquet datasets
+- [x] Validate source integrity and profile cross-table relationships
+- [x] Create analytical Parquet datasets
+- [x] Add R2 object verification and customer-level feature engineering
+- [ ] Review engineered feature distributions and missingness
+- [ ] Build leakage-safe model training and validation pipeline
