@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: home-credit-model-training
+  group: home-credit-data-pipeline
   cancel-in-progress: false
 
 jobs:
