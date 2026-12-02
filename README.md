@@ -71,7 +71,7 @@ The **Statistical Investigation and Parquet Processing** workflow runs automatic
 - `processed/installments_payments.parquet`
 - `processed/POS_CASH_balance.parquet`
 - `processed/previous_application.parquet`
-- `processed/processed_manifest.json` (under `processed/latest/reports/`)
+- `processed/latest/reports/processed_manifest.json`
 - `processed/latest/reports/investigation_report.json`
 - `processed/latest/reports/table_summary.csv`
 - `processed/latest/reports/column_profile.csv`
