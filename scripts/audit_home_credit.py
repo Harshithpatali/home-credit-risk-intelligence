@@ -60,10 +60,13 @@ def qident(value: str) -> str:
 
 def profile_file(con: duckdb.DuckDBPyConnection, filename: str, path: Path):
     relation = "source_data"
+    # CREATE VIEW cannot use a prepared parameter for this table function.
+    # Escape single quotes because the path is embedded as a SQL string literal.
+    csv_path = str(path).replace("'", "''")
     con.execute(
         f"CREATE OR REPLACE TEMP VIEW {relation} AS "
-        "SELECT * FROM read_csv_auto(?, sample_size=20000, ignore_errors=false)",
-        [str(path)],
+        f"SELECT * FROM read_csv_auto('{csv_path}', "
+        "sample_size=20000, ignore_errors=false)"
     )
     schema = con.execute(f"DESCRIBE SELECT * FROM {relation}").fetchall()
     columns = [{"column": row[0], "dtype": row[1]} for row in schema]
