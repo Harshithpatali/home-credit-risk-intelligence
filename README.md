@@ -130,4 +130,4 @@ No raw or processed dataset files are committed to Git. The GitHub-hosted runner
 - [ ] Build leakage-safe model training and validation pipeline
 
 
-> Engineering note: the feature-engineering stage is being validated against the current `main` revision before downstream EDA and modelling jobs are enabled.
+> Engineering note: customer-level feature engineering has passed R2 source-integrity and output checks. SQL-led EDA is configured to run automatically only after a successful feature-engineering workflow; its reports must be reviewed before modelling begins.
