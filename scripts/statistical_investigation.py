@@ -355,6 +355,18 @@ def main() -> None:
                 )
             print(f"UPLOADED processed report: {name}")
 
+        # Fail closed if any modelling table was omitted from the processed manifest.
+        expected_processed = {Path(name).stem for name in MODELLING_FILES}
+        actual_processed = {Path(item["source_file"]).stem for item in processed_manifest}
+        if actual_processed != expected_processed:
+            raise RuntimeError(
+                "Processed table inventory mismatch: "
+                f"missing={sorted(expected_processed - actual_processed)}, "
+                f"unexpected={sorted(actual_processed - expected_processed)}"
+            )
+        if len(relationship_rows) != len(RELATIONSHIPS):
+            raise RuntimeError("Not all configured relationships were evaluated.")
+
         print(
             f"INVESTIGATION SUCCESS: {len(processed_manifest)} Parquet tables written "
             f"to processed/; {len(relationship_rows)} relationships checked."
