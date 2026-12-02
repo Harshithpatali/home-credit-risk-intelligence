@@ -49,6 +49,10 @@ def qident(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
 
+def qliteral(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -224,8 +228,8 @@ def main() -> None:
                 )
                 output_path = root / f"features_{output_name}.parquet"
                 con.execute(
-                    f"COPY ({query}) TO ? (FORMAT PARQUET, COMPRESSION ZSTD)",
-                    [str(output_path)],
+                    f"COPY ({query}) TO {qliteral(str(output_path))} "
+                    "(FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
                 count, distinct_ids = con.execute(
                     f"SELECT COUNT(*), COUNT(DISTINCT SK_ID_CURR) "
