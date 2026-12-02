@@ -66,11 +66,9 @@ def _score(records: list[dict[str, Any]]):
     if "SK_ID_CURR" in frame:
         frame = frame.drop(columns=["SK_ID_CURR"])
     expected = list(_pipeline.named_steps["preprocess"].feature_names_in_)
-    missing = sorted(set(expected) - set(frame.columns))
     extra = sorted(set(frame.columns) - set(expected))
-    if missing:
-        raise HTTPException(status_code=422, detail={"message": "Missing model features", "missing_features": missing[:50], "missing_count": len(missing)})
-    frame = frame[expected]
+    # Omitted fields are explicitly represented as missing; fitted imputers handle them.
+    frame = frame.reindex(columns=expected)
     probability = _pipeline.predict_proba(frame)[:, 1]
     threshold = float(_report.get("selection", {}).get("decision_threshold", 0.5))
     output = []
