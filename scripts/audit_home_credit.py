@@ -132,6 +132,46 @@ def profile_file(con: duckdb.DuckDBPyConnection, filename: str, path: Path):
     }, null_records, columns
 
 
+def profile_documentation_file(filename: str, path: Path):
+    """Profile the legacy reference CSV using its Windows-1252 text encoding."""
+    row_count = 0
+    max_columns = 0
+    null_counts: list[int] = []
+    with path.open("r", encoding="cp1252", newline="") as stream:
+        for row in csv.reader(stream):
+            row_count += 1
+            max_columns = max(max_columns, len(row))
+            if len(null_counts) < len(row):
+                null_counts.extend([0] * (len(row) - len(null_counts)))
+            for index, value in enumerate(row):
+                if value.strip() == "":
+                    null_counts[index] += 1
+    columns = [
+        {"column": f"field_{index + 1}", "dtype": "VARCHAR"}
+        for index in range(max_columns)
+    ]
+    null_records = [
+        {
+            "file": filename,
+            "column": columns[index]["column"],
+            "dtype": "VARCHAR",
+            "null_count": count,
+            "null_pct": round((count / row_count) * 100, 6) if row_count else 0.0,
+        }
+        for index, count in enumerate(null_counts)
+    ]
+    summary = {
+        "file": filename,
+        "row_count": row_count,
+        "column_count": max_columns,
+        "null_cells": sum(null_counts),
+        "key_audit": None,
+        "target_distribution": None,
+        "profile_note": "Reference documentation CSV parsed with cp1252; not a modelling table.",
+    }
+    return summary, null_records, columns
+
+
 def main() -> None:
     endpoint = required_env()
     s3 = boto3.client("s3", endpoint_url=endpoint, region_name="auto")
@@ -177,8 +217,11 @@ def main() -> None:
                 if not (size_ok and hash_ok):
                     raise RuntimeError(f"Integrity check failed for {filename}")
 
-                # Documentation CSV has descriptive text rather than modelling rows.
-                summary, nulls, schema = profile_file(con, filename, destination)
+                # The reference dictionary is legacy Windows-1252 text, not a modelling table.
+                if filename == "HomeCredit_columns_description.csv":
+                    summary, nulls, schema = profile_documentation_file(filename, destination)
+                else:
+                    summary, nulls, schema = profile_file(con, filename, destination)
                 summaries.append(summary)
                 all_columns.extend(nulls)
                 print(
