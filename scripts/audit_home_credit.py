@@ -62,7 +62,7 @@ def profile_file(con: duckdb.DuckDBPyConnection, filename: str, path: Path):
     relation = "source_data"
     con.execute(
         f"CREATE OR REPLACE TEMP VIEW {relation} AS "
-        "SELECT * FROM read_csv_auto(?, sample_size=-1, ignore_errors=false)",
+        "SELECT * FROM read_csv_auto(?, sample_size=20000, ignore_errors=false)",
         [str(path)],
     )
     schema = con.execute(f"DESCRIBE SELECT * FROM {relation}").fetchall()
