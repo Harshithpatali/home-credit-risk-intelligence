@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: home-credit-risk-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: R2_BUCKET
+        value: home-credit-risk-data
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: MODEL_R2_KEY
+        value: models/latest/model.joblib
+      - key: MODEL_REPORT_R2_KEY
+        value: models/latest/model_report.json
