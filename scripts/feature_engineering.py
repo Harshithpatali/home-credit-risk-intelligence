@@ -91,6 +91,10 @@ def main() -> None:
                                  "size_bytes": remote_size, "expected_size_bytes": expected_size,
                                  "size_match": ok})
             if not ok:
+                print(
+                    f"R2 SIZE MISMATCH: key={key}, remote_bytes={remote_size}, "
+                    f"manifest_bytes={expected_size}, manifest_sha256={item.get('sha256', 'missing')}"
+                )
                 raise RuntimeError(f"R2 source size mismatch for {key}")
         # Download only the eight source Parquet objects after R2 HEAD verification.
         for table in sorted(expected):
