@@ -49,19 +49,40 @@ Never commit credentials, Kaggle tokens, raw data or public R2 URLs.
 
 The workflow is manual-only. It does not run on every Git push.
 
-### Data engineering and audit
+### Data engineering and statistical investigation
 
-Run the manual **Audit Home Credit Dataset** workflow from the Actions tab after ingestion is complete. It downloads the private R2 objects to the temporary GitHub-hosted runner, verifies every file against the ingestion manifest (size and SHA-256), profiles each CSV with DuckDB, and writes tabular summaries with Polars.
+The **Audit Home Credit Dataset** workflow verifies the ten original R2 objects against the ingestion manifest (size and SHA-256), profiles source-table row/column counts, nulls, selected primary keys and the target distribution, and uploads its reports under `audit/latest/` and `audit/runs/<run-id>/`.
 
-Audit outputs are uploaded to the private bucket:
+The **Statistical Investigation and Parquet Processing** workflow runs automatically on every push to `main` (and can also be started manually). It:
 
-- audit/latest/audit_report.json
-- audit/latest/table_summary.csv
-- audit/latest/column_profile.csv
-- audit/latest/integrity_check.csv
-- audit/runs/<run-id>/ (immutable run-specific copies)
+1. Re-verifies source objects against the immutable ingestion manifest.
+2. Profiles null values, candidate sentinel values (`-1`, `365243`, `XNA`, `XAP`), numeric quantiles and target distribution.
+3. Checks selected cross-table relationships and reports orphan-key counts.
+4. Converts the eight modelling tables into Zstandard-compressed Parquet without modifying the raw CSVs.
+5. Uploads processed tables, checksums, schemas and investigation reports to the private R2 bucket.
 
-The workflow does not commit raw data or audit output files to Git.
+#### R2 processed layout
+
+- `processed/application_train.parquet`
+- `processed/application_test.parquet`
+- `processed/bureau.parquet`
+- `processed/bureau_balance.parquet`
+- `processed/credit_card_balance.parquet`
+- `processed/installments_payments.parquet`
+- `processed/POS_CASH_balance.parquet`
+- `processed/previous_application.parquet`
+- `processed/processed_manifest.json` (under `processed/latest/reports/`)
+- `processed/latest/reports/investigation_report.json`
+- `processed/latest/reports/table_summary.csv`
+- `processed/latest/reports/column_profile.csv`
+- `processed/latest/reports/sentinel_candidates.csv`
+- `processed/latest/reports/relationship_checks.csv`
+- `processed/latest/reports/source_integrity.csv`
+- `processed/runs/<run-id>/reports/` (run-specific report copies)
+
+The processed Parquet tables use DuckDB's inferred source schema; exact column types, row counts, object sizes and SHA-256 checksums are recorded in the processed manifest. Candidate sentinel values are reported, not automatically replaced. The documentation dictionary and sample submission remain in `raw/` and are excluded from modelling Parquet.
+
+No raw or processed dataset files are committed to Git. The GitHub-hosted runner uses temporary disk for processing; R2 remains the persistent data store.
 
 ### Important
 
