@@ -16,7 +16,6 @@ GitHub Actions downloads the competition archive and uploads the original CSV fi
 - raw/installments_payments.csv
 - raw/POS_CASH_balance.csv
 - raw/previous_application.csv
-- raw/credit_card_balance.csv
 - raw/HomeCredit_columns_description.csv
 - raw/sample_submission.csv
 - metadata/ingestion_manifest.json
