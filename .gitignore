@@ -1,0 +1,25 @@
+# Local environment
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Raw and processed datasets: never commit competition data
+data/
+*.csv
+*.zip
+*.parquet
+*.feather
+
+# Local outputs
+artifacts/
+outputs/
+logs/
+.DS_Store
+Thumbs.db
