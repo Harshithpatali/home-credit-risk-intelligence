@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: home-credit-sql-eda
+  group: home-credit-data-pipeline
   cancel-in-progress: false
 
 jobs:
