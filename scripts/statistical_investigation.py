@@ -143,47 +143,46 @@ def main() -> None:
                 if not schema or row_count == 0:
                     raise RuntimeError(f"Empty or schema-less source table: {filename}")
 
-                # Full-table null profile and numeric sentinel counts.
-                null_exprs = [
-                    f"COUNT(*) FILTER (WHERE {qident(col)} IS NULL) AS {qident('n' + str(i))}"
-                    for i, (col, _) in enumerate(schema)
-                ]
-                null_values = con.execute(
-                    f"SELECT {', '.join(null_exprs)} FROM {qident(view)}"
-                ).fetchone()
+                # Compute null and sentinel counts in one aggregate scan per table.
+                aggregate_exprs = []
+                aggregate_labels = []
                 for i, (column, dtype, *_) in enumerate(schema):
-                    null_count = int(null_values[i] or 0)
-                    column_profiles.append({
-                        "table": filename, "column": column, "inferred_dtype": dtype,
-                        "null_count": null_count,
-                        "null_pct": round(100 * null_count / row_count, 6),
-                    })
-                    if dtype.upper().startswith(("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "FLOAT", "DOUBLE", "DECIMAL")):
+                    aggregate_exprs.append(
+                        f"COUNT(*) FILTER (WHERE {qident(column)} IS NULL) AS {qident('null_' + str(i))}"
+                    )
+                    aggregate_labels.append(("null", column, dtype, None))
+                    upper_dtype = dtype.upper()
+                    if upper_dtype.startswith(("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "FLOAT", "DOUBLE", "DECIMAL")):
                         for sentinel in SENTINEL_VALUES:
-                            count = int(con.execute(
-                                f"SELECT COUNT(*) FROM {qident(view)} "
-                                f"WHERE {qident(column)} = {sentinel}"
-                            ).fetchone()[0])
-                            if count:
-                                sentinel_profiles.append({
-                                    "table": filename, "column": column,
-                                    "sentinel_value": sentinel, "count": count,
-                                    "pct_of_rows": round(100 * count / row_count, 6),
-                                    "interpretation": "Candidate sentinel; retain until domain meaning is confirmed.",
-                                })
-                    elif dtype.upper() in ("VARCHAR", "STRING"):
+                            aggregate_exprs.append(
+                                f"COUNT(*) FILTER (WHERE {qident(column)} = {sentinel}) AS {qident('sentinel_' + str(i) + '_' + str(sentinel))}"
+                            )
+                            aggregate_labels.append(("sentinel", column, dtype, sentinel))
+                    elif upper_dtype in ("VARCHAR", "STRING"):
                         for sentinel in ("XNA", "XAP"):
-                            count = int(con.execute(
-                                f"SELECT COUNT(*) FROM {qident(view)} "
-                                f"WHERE UPPER(TRIM(CAST({qident(column)} AS VARCHAR))) = {qliteral(sentinel)}"
-                            ).fetchone()[0])
-                            if count:
-                                sentinel_profiles.append({
-                                    "table": filename, "column": column,
-                                    "sentinel_value": sentinel, "count": count,
-                                    "pct_of_rows": round(100 * count / row_count, 6),
-                                    "interpretation": "Candidate categorical sentinel; retain pending semantic review.",
-                                })
+                            aggregate_exprs.append(
+                                f"COUNT(*) FILTER (WHERE UPPER(TRIM(CAST({qident(column)} AS VARCHAR))) = {qliteral(sentinel)}) AS {qident('sentinel_' + str(i) + '_' + sentinel)}"
+                            )
+                            aggregate_labels.append(("sentinel", column, dtype, sentinel))
+                aggregate_values = con.execute(
+                    f"SELECT {', '.join(aggregate_exprs)} FROM {qident(view)}"
+                ).fetchone()
+                for position, label in enumerate(aggregate_labels):
+                    kind, column, dtype, sentinel = label
+                    count = int(aggregate_values[position] or 0)
+                    if kind == "null":
+                        column_profiles.append({
+                            "table": filename, "column": column, "inferred_dtype": dtype,
+                            "null_count": count,
+                            "null_pct": round(100 * count / row_count, 6),
+                        })
+                    elif count:
+                        sentinel_profiles.append({
+                            "table": filename, "column": column,
+                            "sentinel_value": sentinel, "count": count,
+                            "pct_of_rows": round(100 * count / row_count, 6),
+                            "interpretation": "Candidate sentinel; retain pending semantic review.",
+                        })
 
                 key_audit = None
                 key = KEYS.get(filename)
