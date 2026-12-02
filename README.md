@@ -1,133 +1,103 @@
-# Home Credit Risk Intelligence
+# Home Credit Risk Intelligence — modelling and deployment
 
-A data science project exploring credit default risk using the Home Credit Default Risk competition dataset.
+## What is implemented
 
-## Raw data ingestion
+This repository builds a customer-level credit-risk research pipeline over the Home Credit Default Risk dataset. Original and processed datasets remain in a private Cloudflare R2 bucket; only source code, tests and documentation are stored in GitHub.
 
-GitHub Actions downloads the competition archive and uploads the original CSV files to a private Cloudflare R2 bucket. The dataset is never committed to this repository.
+### Pipeline
 
-### R2 object layout
+1. Kaggle ingestion → immutable raw CSVs in R2 with SHA-256 manifest.
+2. Source audit and Parquet conversion → schema, null, sentinel and relationship reports.
+3. Customer-level feature engineering → history tables mapped to customer IDs and aggregated before joins.
+4. SQL-led EDA → missingness, target-conditioned numeric summaries and low-cardinality categorical risk profiles.
+5. Model benchmark → stratified validation, train-only preprocessing, Logistic Regression baseline and LightGBM.
+6. R2 artifacts → selected model, validation report and unlabeled test-set risk scores.
+7. FastAPI scoring service → individual and batch inference.
+8. Streamlit dashboard → validation evidence, individual scoring and batch scoring.
 
-- raw/application_train.csv
-- raw/application_test.csv
-- raw/bureau.csv
-- raw/bureau_balance.csv
-- raw/credit_card_balance.csv
-- raw/installments_payments.csv
-- raw/POS_CASH_balance.csv
-- raw/previous_application.csv
-- raw/HomeCredit_columns_description.csv
-- raw/sample_submission.csv
-- metadata/ingestion_manifest.json
+## Current validation design
 
-The ingestion script validates the expected CSV inventory, calculates SHA-256 checksums, uploads each file with multipart transfer support, and writes a manifest containing object keys, file sizes and checksums.
+- One stratified 80/20 development/validation split, random seed 42.
+- Model selection uses validation PR-AUC as the primary metric and ROC-AUC as the secondary metric.
+- Logistic Regression uses class weighting and sparse-compatible preprocessing.
+- LightGBM uses class weighting and regularization.
+- Numeric values: median imputation, missingness indicators and sparse-compatible scaling.
+- Categorical values: most-frequent imputation and one-hot encoding with infrequent-category grouping.
+- Imputers, scalers and encoders are fitted on development training data only.
+- Decision threshold is selected on validation to maximize F1 over a threshold grid.
+- Selected model is refitted on all labelled training customers after validation model selection.
+- The Kaggle test set has no labels; its scores are predictions, not measured test performance.
 
-### One-time setup
+A single holdout is an initial benchmark, not a final statistical guarantee. Follow-up work should include repeated stratified cross-validation, subgroup stability, calibration analysis, confidence intervals and cost-sensitive threshold analysis before any real credit decision use.
 
-1. Create a private Cloudflare R2 bucket named home-credit-risk-data using Standard storage.
-2. Create an R2 API token scoped to this bucket with Object Read & Write permissions.
-3. Accept the rules for the Home Credit Default Risk Kaggle competition: https://www.kaggle.com/competitions/home-credit-default-risk
-4. Generate Kaggle API credentials.
-5. In GitHub, open Settings → Secrets and variables → Actions → New repository secret and add:
+## R2 object layout
 
-| Secret | Value |
+| Prefix | Purpose |
 |---|---|
-| KAGGLE_API_TOKEN | Plain Kaggle API token generated in Kaggle API settings (current CLI token format) |
-| R2_ACCESS_KEY_ID | R2 access key ID |
-| R2_SECRET_ACCESS_KEY | R2 secret access key |
-| R2_ENDPOINT_URL | https://<account-id>.r2.cloudflarestorage.com |
+| `raw/` | Original Kaggle CSVs |
+| `metadata/` | Ingestion manifest |
+| `processed/` | Source Parquet and integrity reports |
+| `features/` | Customer-level train/test features |
+| `analysis/` | SQL EDA reports |
+| `models/runs/<run-id>/` | Versioned model and report |
+| `models/latest/` | Current model and report |
+| `predictions/runs/<run-id>/` | Versioned unlabeled test predictions |
+| `predictions/latest/` | Current test risk scores |
 
-Never commit credentials, Kaggle tokens, raw data or public R2 URLs.
+The R2 bucket must remain private. Do not commit datasets, model binaries, access keys or API tokens to GitHub.
 
-### Run the ingestion workflow
+## GitHub Actions sequence
 
-1. Open the repository's Actions tab.
-2. Select Ingest Home Credit Dataset.
-3. Select Run workflow on the main branch.
-4. Open the run and monitor the download, validation and upload logs.
-5. In the Cloudflare dashboard, verify the objects under raw/ and metadata/.
+- `Statistical Investigation and Parquet Processing` runs on push to main.
+- `R2 Verification and Feature Engineering` runs on push to main.
+- `SQL EDA and Risk Profiling` runs after successful feature engineering.
+- `Model Benchmark and Risk Scoring` runs after successful SQL EDA.
+- `CI` runs unit tests and compile checks on pushes and pull requests.
 
-The workflow is manual-only. It does not run on every Git push.
+Because workflow_run events are asynchronous, check each run's conclusion in Actions. A green upstream workflow does not imply downstream modelling has completed.
 
-### Data engineering and statistical investigation
+## Deploy FastAPI to Render
 
-The **Audit Home Credit Dataset** workflow verifies the ten original R2 objects against the ingestion manifest (size and SHA-256), profiles source-table row/column counts, nulls, selected primary keys and the target distribution, and uploads its reports under `audit/latest/` and `audit/runs/<run-id>/`.
+The repository includes `render.yaml` and a `Procfile`. Create a Render Web Service from this repository, choose the Python runtime, and configure:
 
-The **Statistical Investigation and Parquet Processing** workflow runs automatically on every push to `main` (and can also be started manually). It:
+- `R2_BUCKET` = `home-credit-risk-data`
+- `R2_ENDPOINT_URL` = your account's R2 S3 endpoint
+- `AWS_ACCESS_KEY_ID` = bucket-scoped R2 access key
+- `AWS_SECRET_ACCESS_KEY` = matching secret
+- `MODEL_R2_KEY` = `models/latest/model.joblib`
+- `MODEL_REPORT_R2_KEY` = `models/latest/model_report.json`
 
-1. Re-verifies source objects against the immutable ingestion manifest.
-2. Profiles null values, candidate sentinel values (`-1`, `365243`, `XNA`, `XAP`), numeric quantiles and target distribution.
-3. Checks selected cross-table relationships and reports orphan-key counts.
-4. Converts the eight modelling tables into Zstandard-compressed Parquet without modifying the raw CSVs.
-5. Uploads processed tables, checksums, schemas and investigation reports to the private R2 bucket.
+Never put secrets in the repository or Streamlit source. The service downloads the model from private R2 during startup. Free instances may sleep and cold-start; model download and loading time depends on artifact size.
 
-#### R2 processed layout
+Health endpoint: `GET /health`
 
-- `processed/application_train.parquet`
-- `processed/application_test.parquet`
-- `processed/bureau.parquet`
-- `processed/bureau_balance.parquet`
-- `processed/credit_card_balance.parquet`
-- `processed/installments_payments.parquet`
-- `processed/POS_CASH_balance.parquet`
-- `processed/previous_application.parquet`
-- `processed/latest/reports/processed_manifest.json`
-- `processed/latest/reports/investigation_report.json`
-- `processed/latest/reports/table_summary.csv`
-- `processed/latest/reports/column_profile.csv`
-- `processed/latest/reports/sentinel_candidates.csv`
-- `processed/latest/reports/relationship_checks.csv`
-- `processed/latest/reports/source_integrity.csv`
-- `processed/runs/<run-id>/reports/` (run-specific report copies)
+Metadata endpoint: `GET /metadata`
 
-The processed Parquet tables use DuckDB's inferred source schema; exact column types, row counts, object sizes and SHA-256 checksums are recorded in the processed manifest. Candidate sentinel values are reported, not automatically replaced. The documentation dictionary and sample submission remain in `raw/` and are excluded from modelling Parquet.
+Single prediction: `POST /predict` with `{"features": {"AMT_CREDIT": 100000}}`. You may supply only the features you know; omitted features are treated as missing and passed through the fitted imputers. The API ignores `SK_ID_CURR` and extra fields.
 
+Batch prediction: `POST /predict/batch` with `{"records": [{...}, {...}]}` (maximum 500 rows per request).
 
-### R2 verification and customer-level feature engineering
+## Deploy Streamlit to Streamlit Community Cloud
 
-The **R2 Verification and Feature Engineering** workflow runs on every push to `main` and can be started manually. It:
+1. Create a Streamlit app from this repository.
+2. Set the main file path to `dashboard/app.py`.
+3. Add `API_URL` to Streamlit secrets or app environment variables, pointing to the Render service base URL.
+4. Deploy and verify the health indicator, validation metrics and scoring tabs.
 
-1. Checks that all eight processed Parquet source objects exist in R2 and match the manifest's object sizes and SHA-256 hashes.
-2. Maps credit-card, instalment and POS cash history through `SK_ID_PREV` to `SK_ID_CURR`; maps bureau-balance history through `SK_ID_BUREAU`.
-3. Aggregates every one-to-many history source to one row per customer before joining it to the application tables.
-4. Creates count, mean, minimum, maximum, sum and sample-standard-deviation features for numeric history columns.
-5. Verifies customer-key uniqueness, train/test feature-column alignment and that `TARGET` exists only in training.
-6. Uploads run-specific and latest engineered Parquet outputs and a feature manifest to R2. Each output is checked with an R2 HEAD request and object-size comparison after upload.
+## Interpretation and responsible-use limitations
 
-#### R2 feature layout
+This is a portfolio research project, not a production credit underwriting system. Model probabilities are not automatically calibrated probabilities of default. The threshold is selected to maximize F1, not to optimize lender economics or satisfy policy constraints. Global feature importance is not causal and is not an adverse-action reason code. The dataset may encode historical biases; no fairness or legal compliance claim is made. Do not use these outputs to make real lending, eligibility or pricing decisions.
 
-- `features/runs/<run-id>/features_train.parquet`
-- `features/runs/<run-id>/features_test.parquet`
-- `features/runs/<run-id>/feature_manifest.json`
-- `features/latest/features_train.parquet`
-- `features/latest/features_test.parquet`
-- `features/latest/feature_manifest.json`
+## Reproducibility and audit trail
 
-This phase deliberately does not impute missing values, replace sentinel values, encode categorical variables, scale features or select features using the target. Those decisions belong to the subsequent modelling pipeline and must be fitted on training data only.
+Each modelling run records its UTC run ID, data dimensions, feature counts, split seed, preprocessing policy, both validation metric sets, selected model, threshold, feature importance and R2 artifact hashes. Raw data and model artifacts remain in R2. The Git commit SHA and Actions run provide the code/workflow audit trail.
 
+## Remaining production-grade extensions
 
-No raw or processed dataset files are committed to Git. The GitHub-hosted runner uses temporary disk for processing; R2 remains the persistent data store.
-
-### Important
-
-- Kaggle competition rules govern access and use of the dataset. Keep the R2 bucket private and do not redistribute the files.
-- GitHub-hosted runners are temporary. The archive and extracted CSVs exist only on the runner during ingestion.
-- The runner needs sufficient temporary disk space for the downloaded archive and extracted CSVs.
-- Cloudflare R2 usage is subject to the account's current storage and request allowances. Check the R2 dashboard after ingestion.
-
-## Current project status
-
-- [x] Create repository
-- [x] Add manual GitHub Actions ingestion workflow
-- [x] Add Kaggle-to-R2 ingestion script
-- [x] Add raw-data and secret exclusions to .gitignore
-- [x] Run first ingestion and verify all 10 R2 objects and the manifest
-- [x] Add reproducible R2 integrity checks and DuckDB/Polars profiling workflow
-- [x] Validate source integrity and profile cross-table relationships
-- [x] Create analytical Parquet datasets
-- [x] Add R2 object verification and customer-level feature engineering
-- [ ] Review engineered feature distributions and missingness
-- [ ] Build leakage-safe model training and validation pipeline
-
-
-> Engineering note: customer-level feature engineering has passed R2 source-integrity and output checks. SQL-led EDA is configured to run automatically only after a successful feature-engineering workflow; its reports must be reviewed before modelling begins.
+- Repeated stratified CV and bootstrap confidence intervals.
+- Calibration curves, Brier decomposition and calibration methods fitted without holdout leakage.
+- Segment-level recall/precision, stability and error analysis.
+- Expected-cost analysis with explicitly documented business assumptions.
+- SHAP local/global explanations with stability checks and clear non-causal language.
+- Authentication, rate limiting, structured request logging and PII controls for any public API.
+- Model monitoring, drift detection, retraining policy and artifact rollback.
