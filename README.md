@@ -32,8 +32,7 @@ The ingestion script validates the expected CSV inventory, calculates SHA-256 ch
 
 | Secret | Value |
 |---|---|
-| KAGGLE_USERNAME | Your Kaggle username |
-| KAGGLE_KEY | Your Kaggle API key |
+| KAGGLE_API_TOKEN | Plain Kaggle API token generated in Kaggle API settings (current CLI token format) |
 | R2_ACCESS_KEY_ID | R2 access key ID |
 | R2_SECRET_ACCESS_KEY | R2 secret access key |
 | R2_ENDPOINT_URL | https://<account-id>.r2.cloudflarestorage.com |
@@ -50,6 +49,20 @@ Never commit credentials, Kaggle tokens, raw data or public R2 URLs.
 
 The workflow is manual-only. It does not run on every Git push.
 
+### Data engineering and audit
+
+Run the manual **Audit Home Credit Dataset** workflow from the Actions tab after ingestion is complete. It downloads the private R2 objects to the temporary GitHub-hosted runner, verifies every file against the ingestion manifest (size and SHA-256), profiles each CSV with DuckDB, and writes tabular summaries with Polars.
+
+Audit outputs are uploaded to the private bucket:
+
+- audit/latest/audit_report.json
+- audit/latest/table_summary.csv
+- audit/latest/column_profile.csv
+- audit/latest/integrity_check.csv
+- audit/runs/<run-id>/ (immutable run-specific copies)
+
+The workflow does not commit raw data or audit output files to Git.
+
 ### Important
 
 - Kaggle competition rules govern access and use of the dataset. Keep the R2 bucket private and do not redistribute the files.
@@ -63,6 +76,7 @@ The workflow is manual-only. It does not run on every Git push.
 - [x] Add manual GitHub Actions ingestion workflow
 - [x] Add Kaggle-to-R2 ingestion script
 - [x] Add raw-data and secret exclusions to .gitignore
-- [ ] Run first ingestion and verify R2 objects
-- [ ] Build reproducible data profiling and validation
+- [x] Run first ingestion and verify all 10 R2 objects and the manifest
+- [x] Add reproducible R2 integrity checks and DuckDB/Polars profiling workflow
+- [ ] Validate data-quality findings and cross-table relationships
 - [ ] Create analytical Parquet datasets
