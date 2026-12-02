@@ -112,9 +112,9 @@ def main() -> None:
         con.execute("SET preserve_insertion_order=false")
         try:
             for table in sorted(expected):
+                parquet_source = qliteral(str(root / f"{table}.parquet"))
                 con.execute(
-                    f"CREATE VIEW {qident(table)} AS SELECT * FROM read_parquet(?)",
-                    [str(root / f"{table}.parquet")],
+                    f"CREATE VIEW {qident(table)} AS SELECT * FROM read_parquet({parquet_source})"
                 )
 
             # Resolve SK_ID_CURR for history tables whose native key is SK_ID_PREV.
