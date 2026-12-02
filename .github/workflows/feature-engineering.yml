@@ -1,7 +1,11 @@
 name: R2 Verification and Feature Engineering
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - Statistical Investigation and Parquet Processing
+    types:
+      - completed
     branches:
       - main
   workflow_dispatch:
@@ -15,6 +19,7 @@ concurrency:
 
 jobs:
   feature-engineering:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     name: Verify R2 and build customer-level features
     runs-on: ubuntu-latest
     timeout-minutes: 240
