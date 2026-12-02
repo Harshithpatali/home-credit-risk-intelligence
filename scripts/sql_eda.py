@@ -44,7 +44,7 @@ def main() -> None:
         con.execute(f"CREATE VIEW train AS SELECT * FROM read_parquet('{str(train_path).replace(chr(39), chr(39)*2)}')")
         con.execute(f"CREATE VIEW test AS SELECT * FROM read_parquet('{str(test_path).replace(chr(39), chr(39)*2)}')")
         try:
-            train_rows, train_cols = con.execute("SELECT COUNT(*), COUNT(*) FROM train").fetchone()
+            train_rows = con.execute("SELECT COUNT(*) FROM train").fetchone()[0]
             test_rows = con.execute("SELECT COUNT(*) FROM test").fetchone()[0]
             target_rows = con.execute("SELECT TARGET, COUNT(*) FROM train GROUP BY TARGET ORDER BY TARGET").fetchall()
             target_counts = {str(int(k)): int(v) for k, v in target_rows}
@@ -115,7 +115,7 @@ def main() -> None:
                 "project": "Home Credit Risk Intelligence", "run_id": run_id,
                 "created_at_utc": created, "sql_engine": "DuckDB",
                 "training_rows": int(train_rows), "test_rows": int(test_rows),
-                "feature_columns_including_target": int(train_cols),
+                "feature_columns_including_target": len(schema),
                 "target_counts": target_counts, "default_rate": default_rate,
                 "numeric_feature_count": len(numeric),
                 "categorical_profiles": cat_profiles,
