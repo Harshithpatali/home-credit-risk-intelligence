@@ -6,7 +6,6 @@ on:
       - SQL EDA and Risk Profiling
     types:
       - completed
-      - success
     branches:
       - main
 
