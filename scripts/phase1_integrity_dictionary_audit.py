@@ -139,6 +139,40 @@ def main():
                 GROUP BY ALL HAVING COUNT(*)>1
                 ORDER BY rows_for_key DESC, SK_ID_PREV, NUM_INSTALMENT_VERSION, NUM_INSTALMENT_NUMBER
                 LIMIT 100""").fetchall()
+            # Determine whether repeated schedule keys represent different payment events/amounts.
+            duplicate_variation=con.execute(f"""WITH g AS (
+                SELECT SK_ID_PREV, NUM_INSTALMENT_VERSION, NUM_INSTALMENT_NUMBER,
+                       COUNT(*) AS n,
+                       COUNT(DISTINCT DAYS_ENTRY_PAYMENT) AS distinct_payment_dates,
+                       COUNT(DISTINCT AMT_PAYMENT) AS distinct_payment_amounts,
+                       COUNT(DISTINCT AMT_INSTALMENT) AS distinct_scheduled_amounts,
+                       MIN(DAYS_ENTRY_PAYMENT) AS min_payment_day,
+                       MAX(DAYS_ENTRY_PAYMENT) AS max_payment_day,
+                       MIN(AMT_PAYMENT) AS min_payment_amount,
+                       MAX(AMT_PAYMENT) AS max_payment_amount
+                FROM {q(inst)}
+                GROUP BY ALL HAVING COUNT(*)>1
+            )
+            SELECT COUNT(*) AS duplicate_groups,
+                   COUNT(*) FILTER (WHERE distinct_payment_dates>1) AS groups_multiple_payment_dates,
+                   COUNT(*) FILTER (WHERE distinct_payment_amounts>1) AS groups_multiple_payment_amounts,
+                   COUNT(*) FILTER (WHERE distinct_scheduled_amounts>1) AS groups_multiple_scheduled_amounts,
+                   COUNT(*) FILTER (WHERE distinct_payment_dates=1 AND distinct_payment_amounts=1 AND distinct_scheduled_amounts=1) AS groups_same_payment_fields
+            FROM g""").fetchone()
+            variation_samples=con.execute(f"""SELECT SK_ID_PREV, NUM_INSTALMENT_VERSION, NUM_INSTALMENT_NUMBER,
+                       COUNT(*) AS rows_for_key,
+                       COUNT(DISTINCT DAYS_ENTRY_PAYMENT) AS distinct_payment_dates,
+                       COUNT(DISTINCT AMT_PAYMENT) AS distinct_payment_amounts,
+                       COUNT(DISTINCT AMT_INSTALMENT) AS distinct_scheduled_amounts,
+                       MIN(DAYS_ENTRY_PAYMENT) AS min_payment_day, MAX(DAYS_ENTRY_PAYMENT) AS max_payment_day,
+                       MIN(AMT_PAYMENT) AS min_payment_amount, MAX(AMT_PAYMENT) AS max_payment_amount
+                FROM {q(inst)}
+                GROUP BY ALL HAVING COUNT(*)>1
+                ORDER BY rows_for_key DESC, SK_ID_PREV, NUM_INSTALMENT_VERSION, NUM_INSTALMENT_NUMBER
+                LIMIT 100""").fetchall()
+            variation_columns=["SK_ID_PREV","NUM_INSTALMENT_VERSION","NUM_INSTALMENT_NUMBER","rows_for_key",
+                "distinct_payment_dates","distinct_payment_amounts","distinct_scheduled_amounts",
+                "min_payment_day","max_payment_day","min_payment_amount","max_payment_amount"]
             report={"run_id":run,"created_at_utc":datetime.now(timezone.utc).isoformat(),
               "foreign_key_checks":rel,"orphan_key_exports":orphan_exports,
               "installments_duplicate_key_summary":dict(zip(
@@ -146,6 +180,11 @@ def main():
                 [int(x) if x is not None else 0 for x in dup_summary])),
               "installments_duplicate_key_examples":[dict(zip(
                 ["SK_ID_PREV","NUM_INSTALMENT_VERSION","NUM_INSTALMENT_NUMBER","rows_for_key"],x)) for x in duplicate_examples],
+              "installments_duplicate_variation_summary":dict(zip(
+                ["duplicate_groups","groups_multiple_payment_dates","groups_multiple_payment_amounts",
+                 "groups_multiple_scheduled_amounts","groups_same_payment_fields"],
+                [int(x) if x is not None else 0 for x in duplicate_variation])),
+              "installments_duplicate_variation_examples":[dict(zip(variation_columns,x)) for x in variation_samples],
               "composite_key_checks":comp,
               "dictionary_columns":dict_cols,"dictionary_rows":len(dictionary),
               "dictionary_missingness_reconciliation":miss,
