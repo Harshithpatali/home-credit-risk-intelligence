@@ -121,3 +121,24 @@ def test_preprocessor_handles_all_missing_numeric_and_categorical_features():
     assert transformed.shape[1] == len(
         pipeline.named_steps["preprocess"].get_feature_names_out()
     )
+
+
+
+def test_tree_shap_normalizer_accepts_scipy_sparse_output():
+    from scipy.sparse import csr_matrix
+
+    expected = np.arange(15, dtype=float).reshape(3, 5)
+    actual = normalize_tree_shap_contributions(csr_matrix(expected), 4)
+    assert np.array_equal(actual, expected)
+    assert actual.shape == (3, 5)
+
+
+def test_tree_shap_normalizer_accepts_binary_list_of_sparse_class_outputs():
+    from scipy.sparse import csr_matrix
+
+    negative_class = np.zeros((3, 5), dtype=float)
+    positive_class = np.arange(15, dtype=float).reshape(3, 5)
+    actual = normalize_tree_shap_contributions(
+        [csr_matrix(negative_class), csr_matrix(positive_class)], 4
+    )
+    assert np.array_equal(actual, positive_class)
