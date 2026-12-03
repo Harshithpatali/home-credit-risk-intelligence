@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      AWS_ACCESS_KEY_ID: \${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: \${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: auto
-      R2_ENDPOINT_URL: \${{ secrets.R2_ENDPOINT_URL }}
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
       R2_BUCKET: home-credit-risk-data
       OMP_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "2"
@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT_URL; do
-            test -n "\${!name:-}" || { echo "::error::Missing required secret for $name"; exit 1; }
+            test -n "${!name:-}" || { echo "::error::Missing required secret for $name"; exit 1; }
           done
       - name: Compile and run tests
         run: |
