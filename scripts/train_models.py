@@ -135,7 +135,7 @@ def main():
         test_probability = selected.predict_proba(test)[:, 1]
         scoring = pd.DataFrame({
             "SK_ID_CURR": test_ids,
-            "probability_of_default": test_probability,
+            "probability_of_payment_difficulties": test_probability,
             "risk_tier": pd.cut(test_probability, [-np.inf, 0.05, 0.15, 0.30, np.inf],
                                 labels=["Low", "Moderate", "High", "Very high"]).astype(str),
         })
@@ -162,7 +162,7 @@ def main():
             "split": {"method": "stratified random holdout", "validation_fraction": 0.20,
                       "random_state": SEED, "positive_rate": float(y.mean())},
             "preprocessing": [
-                "All imputers, scalers and one-hot encoders are fitted on training folds only.",
+                "All imputers and one-hot encoders are fitted on the development-training partition only.",
                 "Numeric missingness indicators are retained.",
                 "Numeric values use median imputation; LightGBM inputs are not scaled.",
                 "Categorical values use most-frequent imputation and one-hot encoding with infrequent-level grouping.",
