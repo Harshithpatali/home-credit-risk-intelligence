@@ -1,0 +1,37 @@
+name: Phase 1 - Integrity and Missingness Investigation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/phase1-integrity-dictionary-audit.yml"
+      - "scripts/phase1_integrity_dictionary_audit.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-credit-phase1-integrity
+  cancel-in-progress: false
+
+jobs:
+  relational-integrity:
+    name: Step 1 - Foreign-key and composite-key audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET: home-credit-risk-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install audit dependencies
+        run: python -m pip install boto3 duckdb polars
+      - name: Run integrity, dictionary and missingness investigation
+        run: python scripts/phase1_integrity_dictionary_audit.py
