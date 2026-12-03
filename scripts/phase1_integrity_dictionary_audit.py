@@ -104,7 +104,7 @@ def main():
               "cleaning_policy_status":"PROPOSED ONLY - no source or derived data modified"}
             outputs={
              "phase1_fk_reconciliation.csv":pl.DataFrame(rel),
-             "phase1_composite_key_audit.csv":pl.DataFrame(comp),
+             "phase1_composite_key_audit.csv":pl.DataFrame([{**x, "key_columns": json.dumps(x["key_columns"])} for x in comp]),
              "phase1_missingness_dictionary.csv":pl.DataFrame(miss),
              "phase1_dictionary.csv":pl.DataFrame(dictionary),
             }
