@@ -122,6 +122,46 @@ def main():
                 orphan_exports.append({"file":name,"child_table":child,"child_key":ck,
                                        "distinct_orphan_keys":next(x["distinct_orphan_keys"] for x in rel if x["child_table"]==child),
                                        "orphan_rows":next(x["orphan_rows"] for x in rel if x["child_table"]==child)})
+            # Profile orphan identifier ranges, concentration, and sibling-table overlap.
+            orphan_profiles=[]
+            orphan_sets={}
+            for child,ck,parent,pk in RELATIONS:
+                if parent=="applicant_population":
+                    continue
+                cv=views[child]; pv=q(views[parent])
+                result=con.execute(f"""WITH p AS (SELECT DISTINCT {q(pk)} AS k FROM {pv}),
+                    o AS (SELECT c.{q(ck)} AS k, COUNT(*) AS affected_rows
+                          FROM {q(cv)} c LEFT JOIN p ON c.{q(ck)}=p.k
+                          WHERE c.{q(ck)} IS NOT NULL AND p.k IS NULL
+                          GROUP BY c.{q(ck)})
+                    SELECT COUNT(*), COALESCE(SUM(affected_rows),0), MIN(k), MAX(k),
+                           approx_quantile(k, 0.25), approx_quantile(k, 0.5), approx_quantile(k, 0.75),
+                           MIN(affected_rows), approx_quantile(affected_rows,0.5), MAX(affected_rows)
+                    FROM o""").fetchone()
+                parent_range=con.execute(f"SELECT MIN({q(pk)}), MAX({q(pk)}), COUNT(DISTINCT {q(pk)}) FROM {pv}").fetchone()
+                month_range=None
+                if "MONTHS_BALANCE" in [x[0] for x in con.execute(f"DESCRIBE SELECT * FROM {q(cv)}").fetchall()]:
+                    month_range=con.execute(f"""WITH p AS (SELECT DISTINCT {q(pk)} AS k FROM {pv})
+                        SELECT MIN(c.MONTHS_BALANCE), MAX(c.MONTHS_BALANCE)
+                        FROM {q(cv)} c LEFT JOIN p ON c.{q(ck)}=p.k
+                        WHERE c.{q(ck)} IS NOT NULL AND p.k IS NULL""").fetchone()
+                profile={"child_table":child,"parent_table":parent,"orphan_key_count":int(result[0] or 0),
+                    "orphan_row_count":int(result[1] or 0),"orphan_key_min":result[2],"orphan_key_p25":result[4],
+                    "orphan_key_median":result[5],"orphan_key_p75":result[6],"orphan_key_max":result[3],
+                    "affected_rows_min_per_key":result[7],"affected_rows_median_per_key":result[8],
+                    "affected_rows_max_per_key":result[9],"parent_key_min":parent_range[0],
+                    "parent_key_max":parent_range[1],"parent_distinct_key_count":int(parent_range[2] or 0),
+                    "orphan_month_min":month_range[0] if month_range else None,
+                    "orphan_month_max":month_range[1] if month_range else None}
+                orphan_profiles.append(profile)
+                if parent=="previous_application.csv":
+                    orphan_sets[child]=f"SELECT DISTINCT c.{q(ck)} AS k FROM {q(cv)} c LEFT JOIN (SELECT DISTINCT {q(pk)} AS k FROM {pv}) p ON c.{q(ck)}=p.k WHERE c.{q(ck)} IS NOT NULL AND p.k IS NULL"
+            sibling_overlap=[]
+            sibling_names=list(orphan_sets)
+            for i,left in enumerate(sibling_names):
+                for right in sibling_names[i+1:]:
+                    n=con.execute(f"SELECT COUNT(*) FROM ({orphan_sets[left]}) a INNER JOIN ({orphan_sets[right]}) b USING(k)").fetchone()[0]
+                    sibling_overlap.append({"left_table":left,"right_table":right,"shared_orphan_keys":int(n)})
             # Diagnose repeated instalment key groups without deleting or collapsing rows.
             inst=views["installments_payments.csv"]
             dup_summary=con.execute(f"""WITH g AS (
@@ -175,6 +215,7 @@ def main():
                 "min_payment_day","max_payment_day","min_payment_amount","max_payment_amount"]
             report={"run_id":run,"created_at_utc":datetime.now(timezone.utc).isoformat(),
               "foreign_key_checks":rel,"orphan_key_exports":orphan_exports,
+              "orphan_key_profiles":orphan_profiles,"previous_application_child_orphan_overlap":sibling_overlap,
               "installments_duplicate_key_summary":dict(zip(
                 ["duplicate_groups","rows_in_duplicate_groups","excess_rows","max_rows_per_key","affected_previous_applications"],
                 [int(x) if x is not None else 0 for x in dup_summary])),
@@ -215,6 +256,10 @@ def main():
                 if int(s3.head_object(Bucket=BUCKET,Key=f"{prefix}/phase1_followup_report.json")["ContentLength"])!=jp.stat().st_size: raise RuntimeError("R2 JSON verification failed")
             print("FOREIGN_KEY_RECONCILIATION")
             for x in rel: print(json.dumps(x))
+            print("ORPHAN_KEY_PROFILES")
+            for x in orphan_profiles: print(json.dumps(x,default=str))
+            print("PREVIOUS_APPLICATION_CHILD_ORPHAN_OVERLAP")
+            for x in sibling_overlap: print(json.dumps(x))
             print("COMPOSITE_KEY_AUDIT")
             for x in comp: print(json.dumps(x))
             print("MISSINGNESS_DICTIONARY_SUMMARY",json.dumps({
