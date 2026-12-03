@@ -3,6 +3,7 @@ import pandas as pd
 
 from scripts.phase2_lightgbm_diagnostics import (
     best_f1_threshold, calibration_bins, decile_table, probability_metrics,
+    normalize_tree_shap_contributions,
 )
 
 
@@ -34,3 +35,21 @@ def test_baseline_and_tuning_configurations_are_lightgbm_only():
     assert set(CONFIGS) == {
         "baseline_reproduction", "regularized", "shallow_trees", "higher_capacity"
     }
+
+
+
+def test_tree_shap_normalizer_accepts_binary_2d_and_class_aware_3d():
+    expected = np.arange(15, dtype=float).reshape(3, 5)
+    assert np.array_equal(normalize_tree_shap_contributions(expected, 4), expected)
+
+    class_last = np.stack([expected - 1, expected], axis=2)
+    assert np.array_equal(normalize_tree_shap_contributions(class_last, 4), expected)
+
+    class_middle = np.stack([expected - 1, expected], axis=1)
+    assert np.array_equal(normalize_tree_shap_contributions(class_middle, 4), expected)
+
+
+def test_tree_shap_normalizer_rejects_ambiguous_shape():
+    import pytest
+    with pytest.raises(ValueError, match="TreeSHAP shape"):
+        normalize_tree_shap_contributions(np.zeros((3, 4)), 4)
