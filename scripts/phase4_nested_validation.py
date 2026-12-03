@@ -353,6 +353,27 @@ def review_existing_subgroups(existing):
                               ascending=[False, False]).reset_index(drop=True)
 
 
+def add_global_error_rate_ratios(subgroups, y, predictions):
+    """Compare subgroup and overall error rates under identical nested decisions."""
+    overall = binary_metrics_from_predictions(y, predictions)
+    global_fpr = overall["false_positive_rate"]
+    global_fnr = overall["false_negative_rate"]
+    reviewed = subgroups.copy()
+    reviewed_fpr = pd.to_numeric(reviewed["false_positive_rate"], errors="coerce")
+    reviewed_fnr = pd.to_numeric(reviewed["false_negative_rate"], errors="coerce")
+    reviewed["fpr_ratio_to_global"] = (
+        reviewed_fpr / global_fpr
+        if global_fpr is not None and np.isfinite(global_fpr) and global_fpr > 0
+        else np.nan
+    )
+    reviewed["fnr_ratio_to_global"] = (
+        reviewed_fnr / global_fnr
+        if global_fnr is not None and np.isfinite(global_fnr) and global_fnr > 0
+        else np.nan
+    )
+    return reviewed, overall
+
+
 def require_external_manifest(metadata):
     required = (
         "source_name", "source_documentation_uri", "license_or_access_basis",
@@ -467,11 +488,13 @@ def main():
         nested_calibration = pd.concat(nested_calibration_tables, ignore_index=True)
         nested_deciles = pd.concat(nested_decile_tables, ignore_index=True)
         nested_subgroups = subgroup_metrics(x, y.to_numpy(), mean_calibrated, majority_pred)
+        # Keep the frozen-scorer threshold diagnostic separate. Subgroup error
+        # ratios must use the exact same per-applicant nested decisions as the
+        # subgroup numerators; mixing threshold rules makes the ratios invalid.
         global_operating = binary_metrics(y.to_numpy(), mean_calibrated, frozen_threshold)
-        global_fpr = global_operating["false_positive_rate"] or np.nan
-        global_fnr = global_operating["false_negative_rate"] or np.nan
-        nested_subgroups["fpr_ratio_to_global"] = nested_subgroups["false_positive_rate"] / global_fpr
-        nested_subgroups["fnr_ratio_to_global"] = nested_subgroups["false_negative_rate"] / global_fnr
+        nested_subgroups, nested_reference_operating = add_global_error_rate_ratios(
+            nested_subgroups, y.to_numpy(), majority_pred
+        )
         nested_subgroups["large_calibration_gap_flag"] = nested_subgroups["absolute_calibration_gap"] >= 0.01
         nested_subgroups["elevated_error_rate_flag"] = (
             (nested_subgroups["fpr_ratio_to_global"] >= 2.0)
@@ -575,6 +598,11 @@ def main():
             },
             "existing_phase3_calibration_worst_bins": json_safe_records(calibration_review.head(10)),
             "existing_phase3_risk_deciles_with_wilson_ci": json_safe_records(decile_review),
+            "new_nested_subgroup_reference_operating_metrics": nested_reference_operating,
+            "new_nested_subgroup_ratio_reference": (
+                "Overall FPR/FNR use the same per-applicant majority-vote nested decisions "
+                "as subgroup FPR/FNR; frozen-threshold diagnostics are reported separately."
+            ),
             "new_nested_subgroup_metrics": json_safe_records(nested_subgroups),
             "new_nested_calibration_bins": json_safe_records(nested_calibration),
             "new_nested_risk_deciles": json_safe_records(nested_deciles),

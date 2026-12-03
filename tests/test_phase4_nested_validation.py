@@ -154,3 +154,25 @@ def test_nested_repeat_summary_uses_per_row_fold_threshold_predictions():
     assert result["fn"] == 1
     assert result["tn"] == 2
     assert result["f1"] == 2 / 3
+
+def test_subgroup_error_rate_ratios_use_matching_nested_predictions():
+    from scripts.phase4_nested_validation import add_global_error_rate_ratios
+
+    y = np.array([0, 0, 1, 1, 0, 1])
+    nested_predictions = np.array([True, False, True, False, False, True])
+    subgroup_frame = pd.DataFrame({
+        "feature": ["CODE_GENDER"],
+        "group": ["A"],
+        "false_positive_rate": [1.0],
+        "false_negative_rate": [0.0],
+    })
+
+    reviewed, overall = add_global_error_rate_ratios(
+        subgroup_frame, y, nested_predictions
+    )
+
+    assert overall["false_positive_rate"] == pytest.approx(1 / 3)
+    assert overall["false_negative_rate"] == pytest.approx(1 / 3)
+    assert reviewed.loc[0, "fpr_ratio_to_global"] == pytest.approx(3.0)
+    assert reviewed.loc[0, "fnr_ratio_to_global"] == pytest.approx(0.0)
+

@@ -10,7 +10,7 @@ The report compares fixed 0.5 with the nested threshold and reports precision, r
 
 ## 2. Existing Phase 3 subgroup review
 
-The run reads the actual 76-row Phase 3 subgroup_metrics Parquet artifact, ranks all groups by absolute calibration gap, false-negative rate, false-positive rate and Brier score, and preserves the complete table. New nested subgroup estimates are calculated from outer-fold predictions with Wilson intervals for event prevalence, precision, recall, FPR and FNR.
+The run reads the actual 76-row Phase 3 subgroup_metrics Parquet artifact, ranks all groups by absolute calibration gap, false-negative rate, false-positive rate and Brier score, and preserves the complete table. New nested subgroup estimates are calculated from outer-fold predictions with Wilson intervals for event prevalence, precision, recall, FPR and FNR. Subgroup-to-overall FPR/FNR ratios use the same per-applicant majority-vote nested decisions for both numerator and denominator; the separately frozen-threshold operating metrics are not mixed into this comparison.
 
 These are descriptive risk diagnostics, not a legal fair-lending determination. Differences can reflect base rates, group size, historical selection, target/measurement processes and model errors. They must not be used to justify adverse action or imply causality.
 
