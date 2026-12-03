@@ -84,10 +84,10 @@ def build_pipeline(x_train: pd.DataFrame, class_weight, seed: int):
     numeric = x_train.select_dtypes(include=["number", "bool"]).columns.tolist()
     categorical = [column for column in x_train.columns if column not in numeric]
     numeric_pipe = Pipeline([
-        ("imputer", SimpleImputer(strategy="median", add_indicator=True)),
+        ("imputer", SimpleImputer(strategy="median", add_indicator=True, keep_empty_features=True)),
     ])
     categorical_pipe = Pipeline([
-        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("imputer", SimpleImputer(strategy="most_frequent", keep_empty_features=True)),
         ("onehot", OneHotEncoder(
             handle_unknown="infrequent_if_exist", min_frequency=50,
             sparse_output=True, dtype=np.float32,
@@ -100,7 +100,7 @@ def build_pipeline(x_train: pd.DataFrame, class_weight, seed: int):
     model = LGBMClassifier(
         objective="binary", n_estimators=650, learning_rate=0.035,
         num_leaves=31, max_depth=-1, min_child_samples=100,
-        subsample=0.85, colsample_bytree=0.85,
+        subsample=0.85, subsample_freq=1, colsample_bytree=0.85,
         reg_alpha=0.0, reg_lambda=2.0, class_weight=class_weight,
         random_state=seed, n_jobs=2, verbosity=-1,
     )
@@ -159,8 +159,10 @@ def main():
         test = pd.read_parquet(test_path)
         if "TARGET" not in data or "TARGET" in test:
             raise ValueError("TARGET must exist only in labelled train data.")
-        if data["SK_ID_CURR"].duplicated().any() or test["SK_ID_CURR"].duplicated().any():
-            raise ValueError("Applicant identifiers are not unique.")
+        if (data["SK_ID_CURR"].isna().any() or test["SK_ID_CURR"].isna().any()
+                or data["SK_ID_CURR"].duplicated().any()
+                or test["SK_ID_CURR"].duplicated().any()):
+            raise ValueError("Applicant identifiers must be non-null and unique.")
         if set(data.SK_ID_CURR) & set(test.SK_ID_CURR):
             raise ValueError("Train/test applicant IDs overlap.")
         ids = data.pop("SK_ID_CURR").astype("int64")
@@ -222,6 +224,7 @@ def main():
 
         # Fit sigmoid calibration on the dedicated calibration partition.
         raw_cal = base_calibrator.predict_proba(cal_x[selected_cols])[:, 1]
+        raw_threshold = choose_threshold(cal_y.to_numpy(), raw_cal)
         raw_cal_brier = float(brier_score_loss(cal_y, raw_cal))
         raw_cal_ece = float(np.mean([
             abs(float(np.mean(cal_y.to_numpy()[mask])) - float(np.mean(raw_cal[mask])))
@@ -236,20 +239,22 @@ def main():
         )
         calibrated.fit(cal_x[selected_cols], cal_y)
         calibrated_cal = calibrated.predict_proba(cal_x[selected_cols])[:, 1]
-        threshold = choose_threshold(cal_y.to_numpy(), calibrated_cal)
+        calibrated_threshold = choose_threshold(cal_y.to_numpy(), calibrated_cal)
 
         # One final evaluation of the frozen model/calibrator on untouched holdout.
+        # Each probability scale uses its own threshold selected on the calibration set.
         raw_holdout = base_calibrator.predict_proba(holdout_x[selected_cols])[:, 1]
         calibrated_holdout = calibrated.predict_proba(holdout_x[selected_cols])[:, 1]
-        raw_holdout_metrics = operational_metrics(holdout_y.to_numpy(), raw_holdout, threshold)
+        raw_holdout_metrics = operational_metrics(
+            holdout_y.to_numpy(), raw_holdout, raw_threshold
+        )
         calibrated_holdout_metrics = operational_metrics(
-            holdout_y.to_numpy(), calibrated_holdout, threshold
+            holdout_y.to_numpy(), calibrated_holdout, calibrated_threshold
         )
 
-        # Refit a production scorer on all labelled rows with chosen configuration.
-        # CalibratedClassifierCV with a prefit estimator is not reused for this refit;
-        # save the leakage-audited validation calibrator and score test with it.
-        # This keeps threshold and calibration artifact exactly consistent with evaluation.
+        # Keep the base model frozen after fitting the calibrator. The test scorer
+        # is the same calibrated estimator evaluated on the holdout; retraining the
+        # base model here would invalidate the fitted sigmoid calibration.
         test_probability = calibrated.predict_proba(test[selected_cols])[:, 1]
         scoring = pd.DataFrame({
             "SK_ID_CURR": test_ids,
@@ -272,7 +277,10 @@ def main():
                 "development_cv": "3-fold stratified; seed=44",
                 "selection_metric": "mean CV PR-AUC; Brier tie-breaker",
                 "calibration": "sigmoid/Platt scaling fitted on dedicated calibration partition",
-                "threshold": "maximum F1 on the dedicated calibration partition only",
+                "threshold": (
+                    "Maximum F1 on the dedicated calibration partition, selected "
+                    "separately for raw and calibrated probability scales"
+                ),
                 "holdout_touched_once_after_freeze": True,
             },
             "data": {
@@ -287,7 +295,12 @@ def main():
                 "raw_ece_10_equal_frequency_bins": raw_cal_ece,
                 "calibrated_brier": float(brier_score_loss(cal_y, calibrated_cal)),
                 "calibrated_log_loss": float(log_loss(cal_y, np.clip(calibrated_cal,1e-7,1-1e-7))),
-                "threshold": threshold,
+                "raw_operating_threshold": float(raw_threshold),
+                "calibrated_operating_threshold": float(calibrated_threshold),
+                "calibration_fit_metrics_note": (
+                    "Metrics on the calibration partition are calibration-fit diagnostics, "
+                    "not an independent estimate of calibration generalization."
+                ),
             },
             "untouched_holdout": {
                 "raw_probability_metrics": probability_metrics(holdout_y, raw_holdout),
@@ -296,7 +309,8 @@ def main():
                 "calibrated_operating_metrics": calibrated_holdout_metrics,
             },
             "model": {"family": "LightGBM only", "n_estimators": 650, "learning_rate": 0.035,
-                      "num_leaves": 31, "min_child_samples": 100,
+                      "num_leaves": 31, "min_child_samples": 100, "subsample": 0.85,
+                      "subsample_freq": 1, "colsample_bytree": 0.85,
                       "reg_alpha": 0.0, "reg_lambda": 2.0},
             "limitations": [
                 "CV model-selection folds are not used to tune the operating threshold.",

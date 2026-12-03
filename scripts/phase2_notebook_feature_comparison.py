@@ -20,9 +20,15 @@ from sklearn.metrics import average_precision_score, brier_score_loss, log_loss,
 from sklearn.model_selection import StratifiedKFold
 
 try:
-    from .phase2_lightgbm_diagnostics import BASE_PARAMS, SEED, build_pipeline
+    from .phase2_lightgbm_diagnostics import (
+        BASE_PARAMS, SEED, build_pipeline, phase2_development_indices,
+        replace_infinite_values,
+    )
 except ImportError:  # Executed directly as a GitHub Actions script
-    from phase2_lightgbm_diagnostics import BASE_PARAMS, SEED, build_pipeline
+    from phase2_lightgbm_diagnostics import (
+        BASE_PARAMS, SEED, build_pipeline, phase2_development_indices,
+        replace_infinite_values,
+    )
 
 BUCKET = os.getenv("R2_BUCKET", "home-credit-risk-data")
 TRAIN_KEY = "features/latest/features_train.parquet"
@@ -63,14 +69,37 @@ def add_notebook_application_features(frame: pd.DataFrame) -> tuple[pd.DataFrame
     candidates["EXT_SOURCE_STD"] = ext.std(axis=1)
     candidates["INCOME_PER_PERSON"] = divide("AMT_INCOME_TOTAL", "CNT_FAM_MEMBERS")
 
-    added, overlaps = [], []
+    added, overlaps, reconciliation = [], [], {}
     for name, values in candidates.items():
+        values = pd.Series(values, index=result.index).replace([np.inf, -np.inf], np.nan)
         if name in result.columns:
-            overlaps.append(name)
-        else:
-            result[name] = values.replace([np.inf, -np.inf], np.nan)
-            added.append(name)
+            existing = pd.to_numeric(result[name], errors="coerce").to_numpy(
+                dtype=np.float64, na_value=np.nan
+            )
+            candidate = pd.to_numeric(values, errors="coerce").to_numpy(
+                dtype=np.float64, na_value=np.nan
+            )
+            same = (np.isnan(existing) & np.isnan(candidate)) | np.isclose(
+                existing, candidate, rtol=1e-8, atol=1e-10, equal_nan=True
+            )
+            finite_pair = np.isfinite(existing) & np.isfinite(candidate)
+            max_abs = (
+                float(np.max(np.abs(existing[finite_pair] - candidate[finite_pair])))
+                if finite_pair.any() else 0.0
+            )
+            reconciliation[name] = {
+                "status": "match" if bool(same.all()) else "definition_mismatch",
+                "mismatch_fraction": float(np.mean(~same)),
+                "max_absolute_difference": max_abs,
+            }
+            if same.all():
+                overlaps.append(name)
+                continue
+            name = f"NOTEBOOK_REBUILT_{name}"
+        result[name] = values
+        added.append(name)
     result.attrs["overlapping_features"] = overlaps
+    result.attrs["feature_reconciliation"] = reconciliation
     return result, added
 
 
@@ -117,18 +146,29 @@ def main() -> None:
         train = pd.read_parquet(train_path)
         if "TARGET" not in train or "SK_ID_CURR" not in train:
             raise ValueError("Expected TARGET and SK_ID_CURR in labelled feature data.")
+        if train["SK_ID_CURR"].isna().any() or train["SK_ID_CURR"].duplicated().any():
+            raise ValueError("Applicant IDs must be non-null and unique.")
+        if train["TARGET"].isna().any() or set(train["TARGET"].unique()) != {0, 1}:
+            raise ValueError("TARGET must be complete and binary.")
         y = train.pop("TARGET").astype("int8").reset_index(drop=True)
         ids = train.pop("SK_ID_CURR").astype("int64").reset_index(drop=True)
-        baseline = train.reset_index(drop=True)
+        baseline, infinity_counts = replace_infinite_values(train.reset_index(drop=True))
         augmented, added = add_notebook_application_features(baseline)
         overlap = augmented.attrs["overlapping_features"]
-        if not added:
-            raise RuntimeError("All notebook features already exist; no incremental comparison.")
+        feature_reconciliation = augmented.attrs["feature_reconciliation"]
 
+        development_idx, prior_holdout_idx = phase2_development_indices(y)
+        baseline_dev = baseline.iloc[development_idx].reset_index(drop=True)
+        augmented_dev = augmented.iloc[development_idx].reset_index(drop=True)
+        y_dev = y.iloc[development_idx].reset_index(drop=True)
+        ids_dev = ids.iloc[development_idx].reset_index(drop=True)
         splitter = StratifiedKFold(n_splits=N_SPLITS, shuffle=True, random_state=SEED)
-        folds = list(splitter.split(baseline, y))
-        base_result, base_oof = evaluate_variant(baseline, y, folds)
-        aug_result, aug_oof = evaluate_variant(augmented, y, folds)
+        folds = list(splitter.split(baseline_dev, y_dev))
+        base_result, base_oof = evaluate_variant(baseline_dev, y_dev, folds)
+        if added:
+            aug_result, aug_oof = evaluate_variant(augmented_dev, y_dev, folds)
+        else:
+            aug_result, aug_oof = base_result, base_oof.copy()
 
         delta = {
             key: aug_result["oof_metrics"][key] - base_result["oof_metrics"][key]
@@ -140,24 +180,38 @@ def main() -> None:
             "run_id": run_id,
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
             "protocol": {
-                "validation": "3-fold stratified OOF; same row indices and seed for both variants",
+                "validation": (
+                    "3-fold stratified OOF on the original Phase 1 80% development pool; "
+                    "identical row indices and folds for both variants"
+                ),
                 "model": "LightGBM; identical BASE_PARAMS and preprocessing for both variants",
-                "selection_or_holdout": "No tuning or final holdout access in this comparison",
+                "selection_or_holdout": (
+                    "The original Phase 1 20% holdout is excluded from both variants; "
+                    "it was evaluated previously and is not claimed as fresh."
+                ),
+                "phase1_holdout_random_state": 42,
                 "primary_metric": "PR-AUC",
             },
             "data": {
-                "applicants": int(len(y)), "base_feature_count": int(baseline.shape[1]),
+                "applicants_total": int(len(y)),
+                "cv_applicants": int(len(y_dev)),
+                "phase1_holdout_rows_excluded": int(len(prior_holdout_idx)),
+                "base_feature_count": int(baseline.shape[1]),
                 "augmented_feature_count": int(augmented.shape[1]),
-                "positive_rate": float(y.mean()),
+                "positive_rate_cv": float(y_dev.mean()),
+                "infinite_values_converted_to_missing": int(sum(infinity_counts.values())),
             },
             "notebook_features_added": added,
-            "notebook_features_already_present": overlap,
+            "notebook_features_already_present_and_matching": overlap,
+            "notebook_feature_definition_reconciliation": feature_reconciliation,
             "results": {"current_456_feature_set": base_result,
                         "plus_notebook_application_features": aug_result},
             "oof_metric_delta_augmented_minus_base": delta,
             "interpretation": (
-                "Incremental evidence on these development folds only. "
-                "A small metric difference is not proof of robust improvement."
+                "Incremental evidence on the non-holdout development pool only. "
+                "A small metric difference is not proof of robust improvement. "
+                "If all candidate features already match, the augmented comparison is "
+                "identical to baseline and no extra feature value is claimed."
             ),
             "historical_aggregation_reconciliation": {
                 "notebook_issue": (
@@ -186,7 +240,7 @@ def main() -> None:
         report_path = root / "notebook_feature_comparison.json"
         report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
         predictions = pd.DataFrame({
-            "SK_ID_CURR": ids, "TARGET": y,
+            "SK_ID_CURR": ids_dev, "TARGET": y_dev,
             "baseline_oof_probability": base_oof,
             "augmented_oof_probability": aug_oof,
         })

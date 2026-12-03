@@ -3,7 +3,8 @@ import pandas as pd
 
 from scripts.phase2_lightgbm_diagnostics import (
     best_f1_threshold, calibration_bins, decile_table, probability_metrics,
-    normalize_tree_shap_contributions,
+    normalize_tree_shap_contributions, phase2_development_indices,
+    replace_infinite_values, build_pipeline, BASE_PARAMS, CONFIGS,
 )
 
 
@@ -33,8 +34,11 @@ def test_baseline_and_tuning_configurations_are_lightgbm_only():
     assert BASE_PARAMS["objective"] == "binary"
     assert BASE_PARAMS["class_weight"] is None
     assert set(CONFIGS) == {
-        "baseline_reproduction", "regularized", "shallow_trees", "higher_capacity"
+        "baseline_reproduction", "regularized", "shallow_trees",
+        "higher_capacity", "balanced_class_weight", "bagged_regularized",
     }
+    assert BASE_PARAMS["subsample"] < 1
+    assert BASE_PARAMS["subsample_freq"] == 1
 
 
 
@@ -78,3 +82,42 @@ def test_notebook_application_features_preserve_sentinel_semantics():
     assert pd.isna(augmented.loc[1, "EMPLOYMENT_YEARS"])
     assert augmented.loc[1, "EMPLOYMENT_SENTINEL_FLAG"] == 1
     assert augmented["DAYS_EMPLOYED"].iloc[1] == 365243
+
+
+
+def test_phase2_development_split_excludes_the_original_holdout():
+    y = pd.Series(np.tile([0, 1], 5000))
+    development, holdout = phase2_development_indices(y)
+    assert len(development) == 8000
+    assert len(holdout) == 2000
+    assert set(development).isdisjoint(set(holdout))
+    assert set(development) | set(holdout) == set(range(len(y)))
+    assert abs(y.iloc[development].mean() - y.mean()) < 0.005
+
+
+def test_infinite_numeric_values_are_converted_to_missing_only_in_model_copy():
+    frame = pd.DataFrame({"ratio": [1.0, np.inf, -np.inf], "category": ["a", "b", "c"]})
+    cleaned, counts = replace_infinite_values(frame)
+    assert counts == {"ratio": 2}
+    assert cleaned["ratio"].iloc[0] == 1.0
+    assert cleaned["ratio"].iloc[1:].isna().all()
+    assert np.isinf(frame["ratio"].iloc[1])
+    assert cleaned["category"].tolist() == frame["category"].tolist()
+
+
+def test_preprocessor_handles_all_missing_numeric_and_categorical_features():
+    frame = pd.DataFrame({
+        "numeric": [1.0, np.nan, 3.0, 4.0],
+        "empty_numeric": [np.nan, np.nan, np.nan, np.nan],
+        "category": ["a", None, "b", "a"],
+        "empty_category": [None, None, None, None],
+    })
+    target = np.array([0, 1, 0, 1])
+    pipeline = build_pipeline(frame, overrides={"n_estimators": 10}, seed=7)
+    pipeline.fit(frame, target)
+    probabilities = pipeline.predict_proba(frame)[:, 1]
+    assert np.isfinite(probabilities).all()
+    transformed = pipeline.named_steps["preprocess"].transform(frame)
+    assert transformed.shape[1] == len(
+        pipeline.named_steps["preprocess"].get_feature_names_out()
+    )

@@ -25,7 +25,7 @@ from sklearn.metrics import (
     average_precision_score, brier_score_loss, confusion_matrix,
     f1_score, log_loss, precision_score, recall_score, roc_auc_score,
 )
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
@@ -33,12 +33,13 @@ BUCKET = os.getenv("R2_BUCKET", "home-credit-risk-data")
 TRAIN_KEY = "features/latest/features_train.parquet"
 TEST_KEY = "features/latest/features_test.parquet"
 SEED = 20261203
+PHASE1_HOLDOUT_SEED = 42
 N_SPLITS = 3
 BASE_PARAMS = {
     "objective": "binary", "n_estimators": 650, "learning_rate": 0.035,
     "num_leaves": 31, "max_depth": -1, "min_child_samples": 100,
-    "subsample": 0.85, "colsample_bytree": 0.85, "reg_alpha": 0.0,
-    "reg_lambda": 2.0, "class_weight": None,
+    "subsample": 0.85, "subsample_freq": 1, "colsample_bytree": 0.85,
+    "reg_alpha": 0.0, "reg_lambda": 2.0, "class_weight": None,
 }
 CONFIGS = {
     "baseline_reproduction": {},
@@ -49,6 +50,12 @@ CONFIGS = {
                       "reg_lambda": 5.0},
     "higher_capacity": {"num_leaves": 63, "min_child_samples": 150,
                         "reg_alpha": 0.1, "reg_lambda": 5.0},
+    "balanced_class_weight": {"class_weight": "balanced"},
+    "bagged_regularized": {
+        "num_leaves": 31, "max_depth": 7, "min_child_samples": 200,
+        "subsample": 0.70, "subsample_freq": 1, "colsample_bytree": 0.75,
+        "reg_alpha": 0.25, "reg_lambda": 8.0,
+    },
 }
 
 
@@ -71,9 +78,9 @@ def file_sha256(path: Path) -> str:
 def build_pipeline(x: pd.DataFrame, overrides: dict | None = None, seed: int = SEED):
     numeric = x.select_dtypes(include=["number", "bool"]).columns.tolist()
     categorical = [c for c in x.columns if c not in numeric]
-    numeric_pipe = Pipeline([("imputer", SimpleImputer(strategy="median", add_indicator=True))])
+    numeric_pipe = Pipeline([("imputer", SimpleImputer(strategy="median", add_indicator=True, keep_empty_features=True))])
     categorical_pipe = Pipeline([
-        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("imputer", SimpleImputer(strategy="most_frequent", keep_empty_features=True)),
         ("onehot", OneHotEncoder(handle_unknown="infrequent_if_exist",
                                  min_frequency=50, sparse_output=True,
                                  dtype=np.float32)),
@@ -93,6 +100,41 @@ def probability_metrics(y, p):
         "brier": float(brier_score_loss(y, p)),
         "log_loss": float(log_loss(y, np.clip(p, 1e-7, 1 - 1e-7))),
     }
+
+
+def phase2_development_indices(y):
+    """Recreate Phase 1's 80/20 split so Phase 2 never tunes on its prior holdout."""
+    indices = np.arange(len(y))
+    development, prior_holdout = train_test_split(
+        indices, test_size=0.20, random_state=PHASE1_HOLDOUT_SEED,
+        stratify=np.asarray(y),
+    )
+    return np.asarray(development, dtype=np.int64), np.asarray(prior_holdout, dtype=np.int64)
+
+
+def replace_infinite_values(frame: pd.DataFrame):
+    """Convert numeric +/- infinity to missing for model preprocessing; preserve source artifacts."""
+    result = frame.copy()
+    counts = {}
+    numeric_columns = result.select_dtypes(include=["number"]).columns
+    for column in numeric_columns:
+        values = result[column].to_numpy(dtype=np.float64, na_value=np.nan)
+        count = int(np.isinf(values).sum())
+        if count:
+            result[column] = result[column].replace([np.inf, -np.inf], np.nan)
+            counts[str(column)] = count
+    return result, counts
+
+
+def fold_metric_summary(fold_rows):
+    summary = {}
+    for metric in ("pr_auc", "roc_auc", "brier", "log_loss"):
+        values = np.asarray([row[metric] for row in fold_rows], dtype=float)
+        summary[metric] = {
+            "mean": float(values.mean()),
+            "std": float(values.std(ddof=1)) if len(values) > 1 else 0.0,
+        }
+    return summary
 
 
 def normalize_tree_shap_contributions(contributions, feature_count):
@@ -189,64 +231,82 @@ def main():
         test = pd.read_parquet(test_path)
         if "TARGET" not in train or "TARGET" in test:
             raise ValueError("TARGET must exist only in labelled training data.")
-        if train["SK_ID_CURR"].duplicated().any() or test["SK_ID_CURR"].duplicated().any():
-            raise ValueError("Applicant identifiers must be unique.")
+        if "SK_ID_CURR" not in train or "SK_ID_CURR" not in test:
+            raise ValueError("SK_ID_CURR is required in train and test.")
+        if (train["SK_ID_CURR"].isna().any() or test["SK_ID_CURR"].isna().any()
+                or train["SK_ID_CURR"].duplicated().any()
+                or test["SK_ID_CURR"].duplicated().any()):
+            raise ValueError("Applicant identifiers must be non-null and unique.")
+        if train["TARGET"].isna().any() or set(train["TARGET"].unique()) != {0, 1}:
+            raise ValueError("TARGET must be complete and contain exactly classes 0 and 1.")
         if set(train.SK_ID_CURR) & set(test.SK_ID_CURR):
             raise ValueError("Train/test applicant IDs overlap.")
-        ids = train.pop("SK_ID_CURR").astype("int64")
-        test_ids = test.pop("SK_ID_CURR").astype("int64")
+        ids = train.pop("SK_ID_CURR").astype("int64").reset_index(drop=True)
+        test_ids = test.pop("SK_ID_CURR").astype("int64").reset_index(drop=True)
         y = train.pop("TARGET").astype("int8").reset_index(drop=True)
         x = train.reset_index(drop=True)
         test = test.reset_index(drop=True)
         if list(x.columns) != list(test.columns):
             raise ValueError("Train/test feature schemas differ.")
+        if x.columns.duplicated().any():
+            raise ValueError("Duplicate feature names are not allowed.")
+        x, train_infinity_counts = replace_infinite_values(x)
+        test, test_infinity_counts = replace_infinite_values(test)
+
+        # Reconstruct the original Phase 1 holdout split (seed 42). It is excluded
+        # from all Phase 2 folds and all configuration selection.
+        development_idx, prior_holdout_idx = phase2_development_indices(y)
+        x_dev = x.iloc[development_idx].reset_index(drop=True)
+        y_dev = y.iloc[development_idx].reset_index(drop=True)
+        ids_dev = ids.iloc[development_idx].reset_index(drop=True)
 
         cv = StratifiedKFold(n_splits=N_SPLITS, shuffle=True, random_state=SEED)
         experiment_rows = []
         oof_by_config = {}
         for name, overrides in CONFIGS.items():
-            oof = np.full(len(y), np.nan, dtype="float64")
+            oof = np.full(len(y_dev), np.nan, dtype="float64")
             fold_rows = []
-            for fold, (tr_idx, va_idx) in enumerate(cv.split(x, y), start=1):
-                model = build_pipeline(x.iloc[tr_idx], overrides, SEED + fold)
-                model.fit(x.iloc[tr_idx], y.iloc[tr_idx])
-                probability = model.predict_proba(x.iloc[va_idx])[:, 1]
+            for fold, (tr_idx, va_idx) in enumerate(cv.split(x_dev, y_dev), start=1):
+                model = build_pipeline(x_dev.iloc[tr_idx], overrides, SEED + fold)
+                model.fit(x_dev.iloc[tr_idx], y_dev.iloc[tr_idx])
+                probability = model.predict_proba(x_dev.iloc[va_idx])[:, 1]
                 oof[va_idx] = probability
-                fold_rows.append({"fold": fold, **probability_metrics(y.iloc[va_idx], probability)})
+                fold_rows.append({"fold": fold, **probability_metrics(y_dev.iloc[va_idx], probability)})
                 print("PHASE2_FOLD", json.dumps({
                     "configuration": name, "fold": fold, **fold_rows[-1]
                 }, sort_keys=True))
             if not np.isfinite(oof).all():
                 raise RuntimeError(f"Incomplete OOF predictions for {name}")
-            metrics = probability_metrics(y, oof)
+            metrics = probability_metrics(y_dev, oof)
             experiment_rows.append({
-                "configuration": name, "parameters": overrides,
+                "configuration": name, "parameters": {**BASE_PARAMS, **overrides},
                 "oof_metrics": metrics, "fold_metrics": fold_rows,
+                "fold_metric_summary": fold_metric_summary(fold_rows),
             })
             oof_by_config[name] = oof
             print("PHASE2_CONFIG", json.dumps(experiment_rows[-1], sort_keys=True))
 
-        # Selection uses OOF predictions only. The previously evaluated Phase 1
-        # holdout is deliberately not reused in this phase.
+        # Configuration selection and all Phase 2 OOF diagnostics use only the
+        # original 80% development pool. The earlier 20% holdout is never in CV.
         selected = max(experiment_rows,
                        key=lambda row: (row["oof_metrics"]["pr_auc"],
                                         -row["oof_metrics"]["brier"]))
         selected_name = selected["configuration"]
         selected_oof = oof_by_config[selected_name]
-        threshold = best_f1_threshold(y, selected_oof)
+        threshold = best_f1_threshold(y_dev, selected_oof)
         oof_pred = selected_oof >= threshold
-        tn, fp, fn, tp = confusion_matrix(y, oof_pred, labels=[0, 1]).ravel()
+        tn, fp, fn, tp = confusion_matrix(y_dev, oof_pred, labels=[0, 1]).ravel()
 
-        deciles = decile_table(y, selected_oof)
-        calibration, ece = calibration_bins(y, selected_oof)
+        deciles = decile_table(y_dev, selected_oof)
+        calibration, ece = calibration_bins(y_dev, selected_oof)
         error_frame = pd.DataFrame({
-            "SK_ID_CURR": ids, "TARGET": y, "oof_probability": selected_oof,
+            "SK_ID_CURR": ids_dev, "TARGET": y_dev, "oof_probability": selected_oof,
             "oof_prediction_at_0_5": (selected_oof >= 0.5).astype("int8"),
             "oof_prediction_at_f1_threshold": oof_pred.astype("int8"),
         })
         error_frame["error_type_at_f1_threshold"] = np.select(
-            [(y.to_numpy() == 1) & (~oof_pred),
-             (y.to_numpy() == 0) & oof_pred],
+            [(y_dev.to_numpy() == 1) & (~oof_pred),
+             (y_dev.to_numpy() == 0) & oof_pred],
             ["false_negative", "false_positive"], default="correct",
         )
         errors = error_frame[error_frame.error_type_at_f1_threshold != "correct"].copy()
@@ -288,13 +348,16 @@ def main():
         }).sort_values("missing_rate", ascending=False)
 
         segment_rows = []
-        for col in ("NAME_CONTRACT_TYPE", "NAME_INCOME_TYPE", "ORGANIZATION_TYPE"):
-            segment_rows.extend(subgroup_table(x, y, selected_oof, col))
+        for col in (
+            "NAME_CONTRACT_TYPE", "NAME_INCOME_TYPE", "ORGANIZATION_TYPE",
+            "CODE_GENDER", "NAME_EDUCATION_TYPE",
+        ):
+            segment_rows.extend(subgroup_table(x_dev, y_dev, selected_oof, col))
 
         # Persist diagnostics as transparent, versioned CSV/JSON artifacts.
         tables = {
             "oof_predictions": pd.DataFrame({
-                "SK_ID_CURR": ids, "TARGET": y, "oof_probability": selected_oof
+                "SK_ID_CURR": ids_dev, "TARGET": y_dev, "oof_probability": selected_oof
             }),
             "risk_deciles": deciles,
             "calibration_bins": calibration,
@@ -318,28 +381,61 @@ def main():
             "phase": "2 — diagnostics and controlled LightGBM optimization",
             "run_id": run_id,
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
+            "source": {
+                "train_r2_key": TRAIN_KEY, "test_r2_key": TEST_KEY,
+                "github_sha": os.getenv("GITHUB_SHA"),
+            },
             "evaluation_protocol": {
-                "method": "3-fold stratified out-of-fold predictions over all labelled rows",
-                "previous_phase1_holdout_reused": False,
-                "holdout_note": "The Phase 1 holdout was already evaluated; this phase does not reuse it.",
+                "method": "3-fold stratified OOF over the original Phase 1 development pool only",
+                "phase1_holdout_split": {
+                    "fraction": 0.20, "random_state": PHASE1_HOLDOUT_SEED,
+                },
+                "phase1_holdout_rows_in_phase2_cv": 0,
+                "phase1_holdout_previously_evaluated": True,
+                "phase1_holdout_is_fresh_independent_test": False,
+                "holdout_note": (
+                    "The original 20% Phase 1 holdout is excluded from Phase 2 folds and "
+                    "configuration selection. It was already evaluated in Phase 1, so it "
+                    "is not presented as a fresh independent test set."
+                ),
                 "selection_metric": "OOF PR-AUC; Brier score tie-breaker",
                 "test_labels_used": False,
-                "threshold_note": "Maximum-F1 OOF threshold is diagnostic only, not a lending policy.",
+                "threshold_note": (
+                    "Maximum-F1 OOF threshold is an exploratory development diagnostic "
+                    "only; it is not a lending policy or unbiased operating-point estimate."
+                ),
+                "final_scoring_model": (
+                    "After configuration selection, the scorer is refit on all labelled "
+                    "rows. No holdout performance claim is made for this refit."
+                ),
             },
-            "data": {"labelled_rows": int(len(y)), "test_rows": int(len(test)),
-                     "positive_rate": float(y.mean()), "feature_count": int(x.shape[1])},
+            "data": {
+                "labelled_rows": int(len(y)), "phase2_cv_rows": int(len(y_dev)),
+                "phase1_holdout_rows_excluded": int(len(prior_holdout_idx)),
+                "test_rows": int(len(test)), "positive_rate": float(y.mean()),
+                "phase2_cv_positive_rate": float(y_dev.mean()),
+                "feature_count": int(x.shape[1]),
+                "train_infinite_values_converted_to_missing": int(sum(train_infinity_counts.values())),
+                "test_infinite_values_converted_to_missing": int(sum(test_infinity_counts.values())),
+            },
             "experiments": experiment_rows,
             "selection": {"configuration": selected_name, "parameters": selected["parameters"]},
             "selected_oof": {
                 **selected["oof_metrics"], "ece_10_equal_frequency_bins": ece,
                 "f1_threshold_diagnostic": threshold,
-                "f1_at_diagnostic_threshold": float(f1_score(y, oof_pred, zero_division=0)),
-                "precision_at_diagnostic_threshold": float(precision_score(y, oof_pred, zero_division=0)),
-                "recall_at_diagnostic_threshold": float(recall_score(y, oof_pred, zero_division=0)),
+                "f1_at_diagnostic_threshold": float(f1_score(y_dev, oof_pred, zero_division=0)),
+                "precision_at_diagnostic_threshold": float(precision_score(y_dev, oof_pred, zero_division=0)),
+                "recall_at_diagnostic_threshold": float(recall_score(y_dev, oof_pred, zero_division=0)),
                 "confusion_matrix": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
             },
             "diagnostics": {
                 "error_cases_exported": int(len(errors)),
+                "phase2_oof_rows": int(len(y_dev)),
+                "risk_and_calibration_tables_are_development_diagnostics": True,
+                "subgroup_audit_fields": [
+                    "contract_type", "income_type", "organization_type",
+                    "gender", "education_type",
+                ],
                 "shap_sample_rows": int(sample_n),
                 "shap_method": "LightGBM native TreeSHAP pred_contrib; mean absolute contribution",
                 "subgroup_metrics": segment_rows,
@@ -347,8 +443,9 @@ def main():
             },
             "artifacts": table_meta,
             "limitations": [
-                "OOF metrics are development diagnostics and are not an independent external test.",
-                "The Phase 1 holdout has already been inspected and is not reused here.",
+                "OOF metrics use the original 80% development pool and are not an independent external test.",
+                "The Phase 1 holdout was evaluated previously; it is excluded from Phase 2 tuning but is not a fresh test set.",
+                "The prior calibration partition is now part of the Phase 2 development pool; this is a later-stage model-development experiment.",
                 "No claim of generalization to future applicants is made.",
                 "The Kaggle test set is unlabelled and is used only for risk scoring.",
                 "SHAP values are global sampled explanations, not causal effects.",

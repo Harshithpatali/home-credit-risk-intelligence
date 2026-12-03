@@ -21,14 +21,10 @@ import duckdb
 BUCKET = os.environ.get("R2_BUCKET", "home-credit-risk-data")
 SOURCE_MANIFEST = "processed/latest/reports/processed_manifest.json"
 BASE_TABLES = ("application_train", "application_test")
-AGGREGATIONS = {
-    "bureau": ("SK_ID_CURR", "bureau"),
-    "previous_application": ("SK_ID_CURR", "previous"),
-    "credit_card_balance": ("SK_ID_CURR", "credit_card"),
-    "installments_payments": ("SK_ID_CURR", "installments"),
-    "POS_CASH_balance": ("SK_ID_CURR", "pos_cash"),
-    "bureau_balance": ("SK_ID_CURR", "bureau_balance"),
-}
+HISTORY_TABLES = (
+    "bureau", "previous_application", "credit_card_balance",
+    "installments_payments", "POS_CASH_balance", "bureau_balance",
+)
 EXCLUDED_NUMERIC = {
     "SK_ID_CURR", "SK_ID_BUREAU", "SK_ID_PREV", "SK_ID", "TARGET",
 }
@@ -71,7 +67,7 @@ def main() -> None:
     source_manifest = json.loads(source_manifest_obj["Body"].read())
     source_tables = {item["source_file"].removesuffix(".csv"): item
                      for item in source_manifest["tables"]}
-    expected = set(BASE_TABLES) | set(AGGREGATIONS) | {"bureau_balance"}
+    expected = set(BASE_TABLES) | set(HISTORY_TABLES)
     missing = expected - source_tables.keys()
     if missing:
         raise RuntimeError(f"Processed manifest missing source tables: {sorted(missing)}")

@@ -15,20 +15,19 @@ This repository builds a customer-level credit-risk research pipeline over the H
 7. FastAPI scoring service → individual and batch inference.
 8. Streamlit dashboard → validation evidence, individual scoring and batch scoring.
 
-## Current validation design
+## Validation and model-selection protocol
 
-- One stratified 80/20 development/validation split, random seed 42.
-- Model selection uses validation PR-AUC as the primary metric and ROC-AUC as the secondary metric.
-- Logistic Regression uses class weighting and sparse-compatible preprocessing.
-- LightGBM uses class weighting and regularization.
-- Numeric values: median imputation, missingness indicators and sparse-compatible scaling.
-- Categorical values: most-frequent imputation and one-hot encoding with infrequent-category grouping.
-- Imputers, scalers and encoders are fitted on development training data only.
-- Decision threshold is selected on validation to maximize F1 over a threshold grid.
-- Selected model is refitted on all labelled training customers after validation model selection.
-- The Kaggle test set has no labels; its scores are predictions, not measured test performance.
+LightGBM is the only active final model family. The original labelled split is stratified with seed 42: 80% development pool and 20% holdout. The development pool is split again into 80% model-development and 20% calibration data, giving approximately 64% / 16% / 20% of labelled rows.
 
-A single holdout is an initial benchmark, not a final statistical guarantee. Follow-up work should include repeated stratified cross-validation, subgroup stability, calibration analysis, confidence intervals and cost-sensitive threshold analysis before any real credit decision use.
+- Three-fold stratified CV on the model-development partition compares feature-quality policies and unweighted versus class-weighted LightGBM.
+- Median imputation and numeric missingness indicators are fitted inside each fold. Categorical variables use most-frequent imputation and one-hot encoding with infrequent-category grouping. All-empty columns are retained safely. No blanket scaling is applied.
+- LightGBM row subsampling is active (`subsample_freq=1`); feature subsampling and regularization are recorded.
+- A sigmoid calibrator is fitted on the separate calibration partition. Raw and calibrated operating thresholds are selected separately on that calibration partition.
+- The original 20% holdout is evaluated once after model/calibration choices are frozen. The Kaggle test set is unlabelled and is used only for scoring.
+- Phase 2 diagnostic experiments reproduce the original seed-42 80/20 split and keep the prior holdout out of their OOF folds and configuration selection. The prior holdout has already been evaluated in Phase 1, so it is not claimed as a fresh independent test in Phase 2.
+- Phase 2 compares controlled LightGBM parameter configurations and notebook-derived application features using identical stratified folds. PR-AUC is primary; ROC-AUC, Brier score and log loss are secondary. Threshold, calibration, subgroup and error analyses are development diagnostics, not lending policy.
+
+The holdout is a single benchmark, not a guarantee of future performance. The labelled dataset is a historical competition extract; temporal generalization, calibration stability and fairness require further validation. No Kaggle leaderboard score is claimed unless a score is explicitly reported from Kaggle.
 
 ## R2 object layout
 
@@ -46,15 +45,14 @@ A single holdout is an initial benchmark, not a final statistical guarantee. Fol
 
 The R2 bucket must remain private. Do not commit datasets, model binaries, access keys or API tokens to GitHub.
 
-## GitHub Actions sequence
+## GitHub Actions workflows
 
-- `Statistical Investigation and Parquet Processing` runs on push to main.
-- `R2 Verification and Feature Engineering` runs on push to main.
-- `SQL EDA and Risk Profiling` runs after successful feature engineering.
-- `Model Benchmark and Risk Scoring` runs after successful SQL EDA.
-- `CI` runs unit tests and compile checks on pushes and pull requests.
+- **CI** runs compile checks and unit tests on code changes.
+- **Phase 2 LightGBM Diagnostics** runs when its modelling scripts, tests, workflow or requirements change. It executes OOF diagnostics and the matched notebook-feature comparison, then writes versioned artifacts to private R2.
+- **End-to-End LightGBM Pipeline** requires a manual `workflow_dispatch` with `approve_data_processing=true`. A push-triggered event does not run its job because the approval condition is intentionally restricted to manual dispatch.
+- The end-to-end pipeline runs source audits, parent-key-safe feature engineering, SQL EDA and the Phase 1 LightGBM validation/calibration workflow. It does not automatically deploy FastAPI or Streamlit.
 
-Because workflow_run events are asynchronous, check each run's conclusion in Actions. A green upstream workflow does not imply downstream modelling has completed.
+Check each Actions run's conclusion and R2 artifact verification; a skipped/manual workflow is not a successful model run.
 
 ## Deploy FastAPI to Render
 
