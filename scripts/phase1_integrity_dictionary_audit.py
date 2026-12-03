@@ -86,7 +86,13 @@ def main():
                 for col,typ,*_ in cols:
                     nulls=int(con.execute(f"SELECT COUNT(*) FROM {q(v)} WHERE {q(col)} IS NULL").fetchone()[0])
                     pct=100*nulls/n if n else 0
-                    d=next((x for x in dictionary if x["table"].lower().replace(".csv","")==f.lower().replace(".csv","") and x["row"].lower()==col.lower()),None)
+                    def table_matches(label: str, source_file: str) -> bool:
+                        label_norm=label.strip().lower()
+                        source_norm=source_file.strip().lower()
+                        if label_norm == "application_{train|test}.csv":
+                            return source_norm in {"application_train.csv","application_test.csv"}
+                        return label_norm.replace(".csv","")==source_norm.replace(".csv","")
+                    d=next((x for x in dictionary if table_matches(x["table"],f) and x["row"].lower()==col.lower()),None)
                     desc=(d or {}).get("description",""); special=(d or {}).get("special","")
                     wording=(desc+" "+special).lower()
                     structural=any(t in wording for t in ["not applicable","if not applicable","only for","when applicable","no previous","no bureau","no credit"])
@@ -96,8 +102,51 @@ def main():
                       "structural_missingness_candidate":structural,
                       "classification":"structural_candidate_dictionary_wording" if structural else
                         ("near_empty_review" if pct>=95 else "ordinary_or_unclassified")})
+            # Detailed orphan-key exports: one row per unmatched child key with affected-row count.
+            orphan_exports=[]
+            for child,ck,parent,pk in RELATIONS:
+                if parent=="applicant_population":
+                    continue
+                cv=views[child]; pv=q(views[parent])
+                name="orphan_keys_"+child.replace(".csv","")+".csv"
+                out_path=root/name
+                sql=f"""COPY (
+                    WITH p AS (SELECT DISTINCT {q(pk)} AS k FROM {pv})
+                    SELECT c.{q(ck)} AS orphan_key, COUNT(*) AS affected_rows
+                    FROM {q(cv)} c LEFT JOIN p ON c.{q(ck)}=p.k
+                    WHERE c.{q(ck)} IS NOT NULL AND p.k IS NULL
+                    GROUP BY c.{q(ck)}
+                    ORDER BY affected_rows DESC, orphan_key
+                ) TO {lit(str(out_path))} (HEADER, DELIMITER ',')"""
+                con.execute(sql)
+                orphan_exports.append({"file":name,"child_table":child,"child_key":ck,
+                                       "distinct_orphan_keys":next(x["distinct_orphan_keys"] for x in rel if x["child_table"]==child),
+                                       "orphan_rows":next(x["orphan_rows"] for x in rel if x["child_table"]==child)})
+            # Diagnose repeated instalment key groups without deleting or collapsing rows.
+            inst=views["installments_payments.csv"]
+            dup_summary=con.execute(f"""WITH g AS (
+                SELECT SK_ID_PREV, NUM_INSTALMENT_VERSION, NUM_INSTALMENT_NUMBER, COUNT(*) AS n
+                FROM {q(inst)}
+                GROUP BY ALL HAVING COUNT(*)>1
+            )
+            SELECT COUNT(*) AS duplicate_groups, SUM(n) AS rows_in_duplicate_groups,
+                   SUM(n-1) AS excess_rows, MAX(n) AS max_rows_per_key,
+                   COUNT(DISTINCT SK_ID_PREV) AS affected_previous_applications
+            FROM g""").fetchone()
+            duplicate_examples=con.execute(f"""SELECT SK_ID_PREV, NUM_INSTALMENT_VERSION,
+                NUM_INSTALMENT_NUMBER, COUNT(*) AS rows_for_key
+                FROM {q(inst)}
+                GROUP BY ALL HAVING COUNT(*)>1
+                ORDER BY rows_for_key DESC, SK_ID_PREV, NUM_INSTALMENT_VERSION, NUM_INSTALMENT_NUMBER
+                LIMIT 100""").fetchall()
             report={"run_id":run,"created_at_utc":datetime.now(timezone.utc).isoformat(),
-              "foreign_key_checks":rel,"composite_key_checks":comp,
+              "foreign_key_checks":rel,"orphan_key_exports":orphan_exports,
+              "installments_duplicate_key_summary":dict(zip(
+                ["duplicate_groups","rows_in_duplicate_groups","excess_rows","max_rows_per_key","affected_previous_applications"],
+                [int(x) if x is not None else 0 for x in dup_summary])),
+              "installments_duplicate_key_examples":[dict(zip(
+                ["SK_ID_PREV","NUM_INSTALMENT_VERSION","NUM_INSTALMENT_NUMBER","rows_for_key"],x)) for x in duplicate_examples],
+              "composite_key_checks":comp,
               "dictionary_columns":dict_cols,"dictionary_rows":len(dictionary),
               "dictionary_missingness_reconciliation":miss,
               "interpretation_note":"Structural missingness is a candidate classification based on explicit dictionary wording, not proof of mechanism. Confirm with cohort/eligibility analysis before transformations.",
@@ -114,6 +163,13 @@ def main():
                     s3.upload_file(str(path),BUCKET,f"{prefix}/{name}",ExtraArgs={"ContentType":"text/csv"})
                     head=s3.head_object(Bucket=BUCKET,Key=f"{prefix}/{name}")
                     if int(head["ContentLength"])!=path.stat().st_size: raise RuntimeError("R2 verification failed "+name)
+            # Upload detailed orphan-key exports.
+            for name in [x["file"] for x in orphan_exports]:
+                path=root/name
+                for prefix in (f"phase1-audit/followup/runs/{run}","phase1-audit/followup/latest"):
+                    s3.upload_file(str(path),BUCKET,f"{prefix}/{name}",ExtraArgs={"ContentType":"text/csv"})
+                    if int(s3.head_object(Bucket=BUCKET,Key=f"{prefix}/{name}")["ContentLength"])!=path.stat().st_size:
+                        raise RuntimeError("R2 orphan export verification failed "+name)
             jp=root/"phase1_followup_report.json"; jp.write_text(json.dumps(report,indent=2,default=str),encoding="utf-8")
             for prefix in (f"phase1-audit/followup/runs/{run}","phase1-audit/followup/latest"):
                 s3.upload_file(str(jp),BUCKET,f"{prefix}/phase1_followup_report.json",ExtraArgs={"ContentType":"application/json"})
