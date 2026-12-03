@@ -130,6 +130,31 @@ def binary_metrics(y, p, threshold):
     }
 
 
+def binary_metrics_from_predictions(y, predictions):
+    """Summarize per-row nested decisions made with each row's outer-fold threshold."""
+    y = np.asarray(y, dtype=int)
+    pred = np.asarray(predictions, dtype=bool)
+    tn, fp, fn, tp = confusion_matrix(y, pred, labels=[0, 1]).ravel()
+    plo, phi = wilson_interval(int(tp), int(tp + fp))
+    rlo, rhi = wilson_interval(int(tp), int(tp + fn))
+    flo, fhi = wilson_interval(int(fp), int(fp + tn))
+    nlo, nhi = wilson_interval(int(fn), int(fn + tp))
+    return {
+        "n": int(len(y)), "tp": int(tp), "fp": int(fp), "tn": int(tn), "fn": int(fn),
+        "precision": float(precision_score(y, pred, zero_division=0)),
+        "precision_ci95_low": plo, "precision_ci95_high": phi,
+        "recall": float(recall_score(y, pred, zero_division=0)),
+        "recall_ci95_low": rlo, "recall_ci95_high": rhi,
+        "f1": float(f1_score(y, pred, zero_division=0)),
+        "false_positive_rate": ratio(int(fp), int(fp + tn)),
+        "false_positive_rate_ci95_low": flo, "false_positive_rate_ci95_high": fhi,
+        "false_negative_rate": ratio(int(fn), int(fn + tp)),
+        "false_negative_rate_ci95_low": nlo, "false_negative_rate_ci95_high": nhi,
+        "specificity": ratio(int(tn), int(tn + fp)),
+        "positive_prediction_rate": float(pred.mean()),
+    }
+
+
 def calibration_bins(y, p, repeat):
     frame = pd.DataFrame({"target": np.asarray(y, dtype=int),
                           "probability": np.asarray(p, dtype=float)})
@@ -427,14 +452,11 @@ def main():
         for r in repeats:
             repeat = int(r["repeat"])
             p = r["calibrated_oof"]
-            fold_threshold = float(
-                fold_thresholds.loc[fold_thresholds["repeat"] == repeat, "threshold"].median()
-            )
             nested_repeat_metrics.append({
                 "repeat": repeat, **probability_metrics(y.to_numpy(), p),
-                **{f"nested_threshold_{k}": v for k, v in binary_metrics(
-                    y.to_numpy(), p, fold_threshold
-                ).items() if k not in {"n", "threshold"}},
+                "nested_threshold_operating": binary_metrics_from_predictions(
+                    y.to_numpy(), r["threshold_predictions"]
+                ),
                 "top_decile_lift": float(
                     risk_decile_bins(y.to_numpy(), p, repeat)
                     .loc[lambda d: d.risk_decile == 1, "lift_vs_development_prevalence"].iloc[0]
