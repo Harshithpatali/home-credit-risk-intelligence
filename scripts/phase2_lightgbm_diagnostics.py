@@ -105,10 +105,10 @@ def normalize_tree_shap_contributions(contributions, feature_count):
     values = np.asarray(contributions)
     expected = feature_count + 1
     if values.ndim == 3:
-        if values.shape[1] == expected and values.shape[2] == 2:
-            values = values[:, :, 1]
-        elif values.shape[2] == expected and values.shape[1] == 2:
-            values = values[:, 1, :]
+        if values.shape[1] == expected and values.shape[2] in (1, 2):
+            values = values[:, :, -1]
+        elif values.shape[2] == expected and values.shape[1] in (1, 2):
+            values = values[:, -1, :]
         else:
             raise ValueError(
                 f"Unsupported 3-D TreeSHAP shape {values.shape}; "
