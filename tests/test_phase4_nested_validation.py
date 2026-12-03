@@ -110,3 +110,33 @@ def test_nested_threshold_cv_evaluates_outer_folds_with_inner_only_thresholds():
     assert len(thresholds) == 3
     assert (folds["outer_validation_n"] > 0).all()
     assert (thresholds["threshold"].between(0, 1)).all()
+
+
+
+def test_existing_subgroup_review_retains_undefined_error_rates():
+    frame = pd.DataFrame({
+        "feature": ["CODE_GENDER", "CODE_GENDER"],
+        "group": ["single_class", "large_group"],
+        "n": [12, 1000],
+        "small_sample_caution": [True, False],
+        "mean_prediction_minus_observed_rate": [0.01, 0.02],
+        "false_negative_rate_at_cross_fitted_threshold": [np.nan, 0.4],
+        "false_positive_rate_at_cross_fitted_threshold": [np.nan, 0.2],
+        "brier": [0.04, 0.07],
+        "recall_at_cross_fitted_threshold": [0.0, 0.6],
+        "precision_at_cross_fitted_threshold": [0.0, 0.3],
+    })
+    reviewed = review_existing_subgroups(frame)
+    assert len(reviewed) == 2
+    rare = reviewed.loc[reviewed["group"] == "single_class"].iloc[0]
+    assert rare["false_negative_rate_rank"] > 0
+    assert rare["false_positive_rate_rank"] > 0
+    assert pd.isna(rare["false_negative_rate_at_cross_fitted_threshold"])
+    assert "Small group" in rare["screening_note"]
+
+
+def test_json_safe_records_turn_missing_values_into_null():
+    from scripts.phase4_nested_validation import json_safe_records
+    frame = pd.DataFrame({"defined": [0.2], "undefined": [np.nan]})
+    rows = json_safe_records(frame)
+    assert rows == [{"defined": 0.2, "undefined": None}]
