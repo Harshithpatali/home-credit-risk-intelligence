@@ -15,14 +15,13 @@ import pandas as pd
 from lightgbm import LGBMClassifier
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     average_precision_score, brier_score_loss, confusion_matrix, f1_score,
     precision_score, recall_score, roc_auc_score,
 )
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import OneHotEncoder
 
 BUCKET = os.getenv("R2_BUCKET", "home-credit-risk-data")
 TRAIN_KEY = "features/latest/features_train.parquet"
@@ -91,16 +90,18 @@ def main():
         if list(frame.columns) != list(test.columns):
             raise ValueError("Train and test feature columns are not identically aligned.")
 
-        # Remove constant/all-null fields using training data only.
-        nunique = frame.nunique(dropna=False)
+        # Split before feature filtering to keep feature screening train-only.
+        X_train, X_valid, y_train, y_valid = train_test_split(
+            frame, y, test_size=0.20, random_state=SEED, stratify=y
+        )
+        nunique = X_train.nunique(dropna=False)
         kept = nunique[nunique > 1].index.tolist()
         dropped = sorted(set(frame.columns) - set(kept))
-        frame, test = frame[kept], test[kept]
-        numeric = frame.select_dtypes(include=["number", "bool"]).columns.tolist()
-        categorical = [c for c in frame.columns if c not in numeric]
+        X_train, X_valid, test = X_train[kept], X_valid[kept], test[kept]
+        numeric = X_train.select_dtypes(include=["number", "bool"]).columns.tolist()
+        categorical = [c for c in X_train.columns if c not in numeric]
         numeric_pipe = Pipeline([
             ("imputer", SimpleImputer(strategy="median", add_indicator=True)),
-            ("scale", StandardScaler(with_mean=False)),
         ])
         categorical_pipe = Pipeline([
             ("imputer", SimpleImputer(strategy="most_frequent")),
@@ -113,42 +114,24 @@ def main():
             ("categorical", categorical_pipe, categorical),
         ], remainder="drop", sparse_threshold=1.0)
 
-        X_train, X_valid, y_train, y_valid = train_test_split(
-            frame, y, test_size=0.20, random_state=SEED, stratify=y
-        )
-        models = {
-            "logistic_regression": Pipeline([
-                ("preprocess", preprocess),
-                ("model", LogisticRegression(
-                    max_iter=400, class_weight="balanced", solver="saga",
-                    C=0.5, random_state=SEED, n_jobs=-1,
-                )),
-            ]),
-            "lightgbm": Pipeline([
-                ("preprocess", preprocess),
-                ("model", LGBMClassifier(
-                    objective="binary", n_estimators=650, learning_rate=0.035,
-                    num_leaves=31, max_depth=-1, min_child_samples=100,
-                    subsample=0.85, colsample_bytree=0.85, reg_lambda=2.0,
-                    class_weight="balanced", random_state=SEED, n_jobs=2,
-                    verbosity=-1,
-                )),
-            ]),
-        }
-        results, probabilities = {}, {}
-        for name, pipeline in models.items():
-            pipeline.fit(X_train, y_train)
-            prob = pipeline.predict_proba(X_valid)[:, 1]
-            threshold = best_f1_threshold(y_valid.to_numpy(), prob)
-            results[name] = metric_pack(y_valid.to_numpy(), prob, threshold)
-            probabilities[name] = prob
-            print(f"VALIDATION {name}: " + json.dumps(results[name], sort_keys=True))
+        selected = Pipeline([
+            ("preprocess", preprocess),
+            ("model", LGBMClassifier(
+                objective="binary", n_estimators=650, learning_rate=0.035,
+                num_leaves=31, max_depth=-1, min_child_samples=100,
+                subsample=0.85, colsample_bytree=0.85, reg_alpha=0.0,
+                reg_lambda=2.0, class_weight="balanced",
+                random_state=SEED, n_jobs=2, verbosity=-1,
+            )),
+        ])
+        selected.fit(X_train, y_train)
+        valid_probability = selected.predict_proba(X_valid)[:, 1]
+        threshold = best_f1_threshold(y_valid.to_numpy(), valid_probability)
+        validation_metrics = metric_pack(y_valid.to_numpy(), valid_probability, threshold)
+        print("VALIDATION lightgbm: " + json.dumps(validation_metrics, sort_keys=True))
 
-        winner = max(results, key=lambda name: (results[name]["pr_auc"], results[name]["roc_auc"]))
-        selected = models[winner]
-        # Refit selected pipeline on the complete labelled development set after model selection.
-        selected.fit(frame, y)
-        threshold = results[winner]["threshold"]
+        # Refit the sole champion on all labelled applicants for unlabelled test scoring.
+        selected.fit(frame[kept], y)
         test_probability = selected.predict_proba(test)[:, 1]
         scoring = pd.DataFrame({
             "SK_ID_CURR": test_ids,
@@ -181,14 +164,18 @@ def main():
             "preprocessing": [
                 "All imputers, scalers and one-hot encoders are fitted on training folds only.",
                 "Numeric missingness indicators are retained.",
-                "Numeric values use median imputation and sparse-compatible scaling.",
+                "Numeric values use median imputation; LightGBM inputs are not scaled.",
                 "Categorical values use most-frequent imputation and one-hot encoding with infrequent-level grouping.",
                 "Unknown validation/test categories are handled without refitting the encoder.",
                 "Constant/all-null features are removed based only on the labelled development data.",
             ],
-            "models": results,
+            "model": {"name": "LightGBM", "objective": "binary",
+                      "n_estimators": 650, "learning_rate": 0.035,
+                      "num_leaves": 31, "min_child_samples": 100,
+                      "reg_alpha": 0.0, "reg_lambda": 2.0},
+            "validation_metrics": validation_metrics,
             "selection": {"primary_metric": "PR-AUC", "secondary_metric": "ROC-AUC",
-                          "selected_model": winner, "decision_threshold": threshold,
+                          "selected_model": "lightgbm", "decision_threshold": threshold,
                           "threshold_selection": "maximum validation F1 across a validation-only threshold grid"},
             "validation_limitations": [
                 "The Kaggle test set has no labels; no test performance metric is claimed.",
@@ -226,7 +213,7 @@ def main():
             head = s3.head_object(Bucket=BUCKET, Key=key)
             if int(head["ContentLength"]) != local.stat().st_size:
                 raise RuntimeError(f"R2 latest artifact verification failed: {key}")
-        print(f"MODEL TRAINING SUCCESS: selected={winner}, validation_pr_auc={results[winner]['pr_auc']:.6f}, validation_roc_auc={results[winner]['roc_auc']:.6f}")
+        print(f"MODEL TRAINING SUCCESS: model=lightgbm, validation_pr_auc={validation_metrics['pr_auc']:.6f}, validation_roc_auc={validation_metrics['roc_auc']:.6f}")
         print("R2 MODEL, REPORT AND UNLABELLED TEST SCORES VERIFIED.")
 
 
