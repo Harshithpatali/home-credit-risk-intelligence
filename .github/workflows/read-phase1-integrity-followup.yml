@@ -1,0 +1,31 @@
+name: Read Phase 1 Integrity Follow-up Reports
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/read-phase1-integrity-followup.yml"
+      - "scripts/read_phase1_integrity_followup.py"
+
+permissions:
+  contents: read
+
+jobs:
+  read-followup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET: home-credit-risk-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install report reader dependency
+        run: python -m pip install boto3
+      - name: Read and summarize private integrity reports
+        run: python scripts/read_phase1_integrity_followup.py
