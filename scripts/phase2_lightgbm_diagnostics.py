@@ -95,6 +95,33 @@ def probability_metrics(y, p):
     }
 
 
+def normalize_tree_shap_contributions(contributions, feature_count):
+    """Return binary-class SHAP contributions as (rows, features + bias).
+
+    LightGBM versions/builds may expose binary contributions as either a
+    2-D matrix or a 3-D class-aware array. Normalize explicitly and fail
+    loudly for ambiguous shapes rather than creating a malformed report.
+    """
+    values = np.asarray(contributions)
+    expected = feature_count + 1
+    if values.ndim == 3:
+        if values.shape[1] == expected and values.shape[2] == 2:
+            values = values[:, :, 1]
+        elif values.shape[2] == expected and values.shape[1] == 2:
+            values = values[:, 1, :]
+        else:
+            raise ValueError(
+                f"Unsupported 3-D TreeSHAP shape {values.shape}; "
+                f"expected a class axis of size 2 and contribution axis {expected}."
+            )
+    if values.ndim != 2 or values.shape[1] != expected:
+        raise ValueError(
+            f"TreeSHAP shape {values.shape} does not match "
+            f"(n_rows, {expected}) for {feature_count} features."
+        )
+    return values
+
+
 def best_f1_threshold(y, p):
     thresholds = np.unique(np.quantile(p, np.linspace(0.01, 0.99, 199)))
     return max(
@@ -244,8 +271,9 @@ def main():
         booster = final_model.named_steps["model"].booster_
         contributions = booster.predict(transformed, pred_contrib=True)
         feature_names = final_model.named_steps["preprocess"].get_feature_names_out()
-        if contributions.shape[1] != len(feature_names) + 1:
-            raise RuntimeError("SHAP contribution and transformed feature schemas differ.")
+        contributions = normalize_tree_shap_contributions(
+            contributions, feature_count=len(feature_names)
+        )
         mean_abs = np.abs(contributions[:, :-1]).mean(axis=0)
         shap_table = pd.DataFrame({
             "transformed_feature": feature_names.astype(str),
