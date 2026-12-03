@@ -6,10 +6,10 @@ from scripts.lightgbm_experiments import choose_threshold, quality_columns
 
 def test_feature_quality_filters_use_observed_training_data():
     x = pd.DataFrame({
-        "useful": [1, 2, 3, 4],
-        "constant": [7, 7, 7, 7],
-        "almost_empty": [np.nan, np.nan, np.nan, 1],
-        "rare_levels_but_covered": [0, 1, 2, 3],
+        "useful": list(range(1000)),
+        "constant": [7] * 1000,
+        "almost_empty": [np.nan] * 999 + [1],
+        "rare_levels_but_covered": [i % 4 for i in range(1000)],
     })
     assert quality_columns(x, "baseline") == list(x.columns)
     assert quality_columns(x, "drop_very_high_missing") == [
