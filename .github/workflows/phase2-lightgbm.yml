@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "scripts/phase2_lightgbm_diagnostics.py"
+      - "scripts/phase2_notebook_feature_comparison.py"
       - "tests/test_phase2_lightgbm_diagnostics.py"
       - ".github/workflows/phase2-lightgbm.yml"
       - "requirements.txt"
@@ -55,3 +56,5 @@ jobs:
           pytest -q
       - name: Phase 2 — OOF diagnostics, native TreeSHAP and controlled LightGBM optimization
         run: python scripts/phase2_lightgbm_diagnostics.py
+      - name: Notebook application-feature comparison on identical folds
+        run: python scripts/phase2_notebook_feature_comparison.py
