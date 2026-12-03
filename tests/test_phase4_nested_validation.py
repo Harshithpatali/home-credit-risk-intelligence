@@ -140,3 +140,17 @@ def test_json_safe_records_turn_missing_values_into_null():
     frame = pd.DataFrame({"defined": [0.2], "undefined": [np.nan]})
     rows = json_safe_records(frame)
     assert rows == [{"defined": 0.2, "undefined": None}]
+
+
+
+def test_nested_repeat_summary_uses_per_row_fold_threshold_predictions():
+    from scripts.phase4_nested_validation import binary_metrics_from_predictions
+
+    y = np.array([0, 0, 1, 1, 0, 1])
+    pred = np.array([False, True, True, False, False, True])
+    result = binary_metrics_from_predictions(y, pred)
+    assert result["tp"] == 2
+    assert result["fp"] == 1
+    assert result["fn"] == 1
+    assert result["tn"] == 2
+    assert result["f1"] == 2 / 3
