@@ -204,22 +204,23 @@ def main() -> None:
             ("experiments/feature-ablation/latest/feature_ablation_report.json",
              "application/json"),
         )
-        manifest = {}
+        verified = []
         for key, content_type in keys:
             s3.upload_file(str(report_path), BUCKET, key, ExtraArgs={"ContentType": content_type})
             head = s3.head_object(Bucket=BUCKET, Key=key)
             if int(head["ContentLength"]) != report_path.stat().st_size:
                 raise RuntimeError(f"R2 artifact size verification failed: {key}")
-            manifest[key] = {
-                "size_bytes": report_path.stat().st_size,
-                "sha256": sha256(report_path),
-            }
-        report["artifacts"] = manifest
+            verified.append(key)
+        report["artifacts"] = {
+            "uploaded_and_size_verified": verified,
+            "sha256": sha256(report_path),
+        }
         report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-        # Re-upload final report with its artifact manifest.
+        # Upload the final report; its own hash is intentionally not embedded in itself.
         for key, content_type in keys:
             s3.upload_file(str(report_path), BUCKET, key, ExtraArgs={"ContentType": content_type})
-            if int(s3.head_object(Bucket=BUCKET, Key=key)["ContentLength"]) != report_path.stat().st_size:
+            head = s3.head_object(Bucket=BUCKET, Key=key)
+            if int(head["ContentLength"]) != report_path.stat().st_size:
                 raise RuntimeError(f"R2 final report verification failed: {key}")
         for item in results:
             print("ABLATION RESULT: " + json.dumps(item, sort_keys=True))
