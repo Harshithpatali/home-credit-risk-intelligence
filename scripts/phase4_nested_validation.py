@@ -197,6 +197,40 @@ def risk_decile_bins(y, p, repeat):
     return pd.DataFrame(rows)
 
 
+def fit_development_ensemble(
+    x, y, model_factory, seeds=REPEAT_SEEDS, inner_splits=INNER_SPLITS
+):
+    """Fit a frozen ensemble using the same member count/seed scheme as nested CV."""
+    x = x.reset_index(drop=True)
+    y = pd.Series(np.asarray(y, dtype=np.int8)).reset_index(drop=True)
+    ensembles = []
+    for seed in seeds:
+        splitter = StratifiedKFold(
+            n_splits=inner_splits, shuffle=True, random_state=int(seed + 1001)
+        )
+        members = []
+        for fold, (train_idx, _) in enumerate(splitter.split(x, y), start=1):
+            model = model_factory(
+                x.iloc[train_idx].reset_index(drop=True), int(seed + 101 + fold)
+            )
+            model.fit(x.iloc[train_idx], y.iloc[train_idx])
+            members.append(model)
+        ensembles.append(members)
+    return ensembles
+
+
+def predict_development_ensemble(models, frame):
+    """Average positive-class probabilities from every frozen ensemble member."""
+    frame = frame.reset_index(drop=True)
+    member_scores = [
+        model.predict_proba(frame)[:, 1]
+        for seed_models in models for model in seed_models
+    ]
+    if not member_scores:
+        raise ValueError("Frozen ensemble must contain at least one model.")
+    return np.mean(np.vstack(member_scores), axis=0)
+
+
 def nested_threshold_cv(
     x, y, model_factory, outer_seeds=REPEAT_SEEDS,
     outer_splits=OUTER_SPLITS, inner_splits=INNER_SPLITS,
@@ -501,18 +535,24 @@ def main():
             | (nested_subgroups["fnr_ratio_to_global"] >= 2.0)
         )
 
-        # Refit the selected Phase 2 configuration on development rows only.
-        # The previously evaluated Phase 1 20% holdout is never included in fit.
-        model = factory(x, 20261220)
-        model.fit(x, y)
+        # Freeze a development-only ensemble with the same 3x3 model count,
+        # member seed scheme, probability averaging, calibration and threshold path.
+        frozen_models = fit_development_ensemble(x, y, factory)
         feature_names = list(map(str, x.columns))
-        if hasattr(model, "feature_names_in_") and list(map(str, model.feature_names_in_)) != feature_names:
-            raise ValueError("Development-refit model feature schema does not match development data.")
-        model_path = root / "development_refit_lightgbm.joblib"
-        joblib.dump(model, model_path, compress=3)
+        for seed_models in frozen_models:
+            for member in seed_models:
+                if hasattr(member, "feature_names_in_") and list(map(str, member.feature_names_in_)) != feature_names:
+                    raise ValueError("Frozen ensemble member feature schema mismatch.")
+        ensemble_count = int(sum(len(group) for group in frozen_models))
+        model_path = root / "development_refit_lightgbm_ensemble.joblib"
+        joblib.dump(frozen_models, model_path, compress=3)
         model_sha = sha256_file(model_path)
         frozen_scorer = {
-            "model": model,
+            "models": frozen_models,
+            "ensemble_model_count": ensemble_count,
+            "ensemble_seeds": list(map(int, REPEAT_SEEDS)),
+            "ensemble_inner_splits": int(INNER_SPLITS),
+            "ensemble_aggregation": "arithmetic_mean_positive_class_probability",
             "feature_names": feature_names,
             "calibration": global_calibration,
             "threshold": float(frozen_threshold),
@@ -527,6 +567,11 @@ def main():
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
             "selected_phase2_configuration": SELECTED_CONFIG,
             "development_refit_model_file": model_path.name,
+            "scoring_architecture": "Development-only 3x3 ensemble; average member positive-class probabilities, then apply frozen Platt calibration and threshold.",
+            "ensemble_model_count": ensemble_count,
+            "ensemble_seeds": list(map(int, REPEAT_SEEDS)),
+            "ensemble_inner_splits": int(INNER_SPLITS),
+            "ensemble_aggregation": "arithmetic_mean_positive_class_probability",
             "development_refit_model_sha256": model_sha,
             "development_refit_rows": int(len(y)),
             "phase1_holdout_rows_excluded_from_model_fit": int(len(old_holdout_idx)),
@@ -559,6 +604,8 @@ def main():
                 "phase1_holdout_rows_excluded": int(len(old_holdout_idx)),
                 "phase2_configuration_frozen": True,
                 "frozen_model_refit_on_development_rows_only": True,
+                "frozen_scoring_architecture_matches_nested_validation": True,
+                "frozen_ensemble_model_count": ensemble_count,
                 "previously_evaluated_holdout_used_for_model_fit": False,
                 "hyperparameter_search": False,
                 "kaggle_test_labels_used": False,
@@ -619,7 +666,7 @@ def main():
             },
             "limitations": [
                 "The shallow_trees configuration was selected on this same development pool in Phase 2; nested CV improves threshold/calibration evaluation but does not undo prior configuration-selection optimism.",
-                "The frozen model is refit on the original 80% development pool only; the previously evaluated 20% holdout is excluded from model fitting.",
+                "The frozen ensemble uses development-only partitions and the same 3x3 model count, member seed scheme and probability aggregation as nested validation; the previously evaluated 20% holdout is excluded from every fit.",
                 "The original Phase 1 20% holdout was previously evaluated and is excluded; it is not a fresh independent test.",
                 "Subgroup differences are descriptive, not a legal fair-lending determination.",
                 "The diagnostic threshold is not a cost-optimal or approved lending policy.",
@@ -672,6 +719,7 @@ def main():
             "external_cohort_status": report["external_evaluation"]["status"],
             "frozen_scorer_key": scorer_key,
             "development_refit_model_key": model_key,
+            "frozen_ensemble_model_count": ensemble_count,
         }, sort_keys=True))
 
 

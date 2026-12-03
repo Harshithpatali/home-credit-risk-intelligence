@@ -13,7 +13,10 @@ import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
 
 from phase2_lightgbm_diagnostics import get_s3
-from phase4_nested_validation import binary_metrics, require_external_manifest, apply_platt
+from phase4_nested_validation import (
+    binary_metrics, require_external_manifest, apply_platt,
+    predict_development_ensemble,
+)
 
 BUCKET = os.getenv("R2_BUCKET", "home-credit-risk-data")
 COHORT_KEY = os.getenv("EXTERNAL_COHORT_R2_KEY", "")
@@ -81,7 +84,13 @@ def main():
         x = cohort[feature_names].copy()
         for col in x.select_dtypes(include=["number"]).columns:
             x[col] = x[col].replace([np.inf, -np.inf], np.nan)
-        raw = frozen["model"].predict_proba(x)[:, 1]
+        if "models" in frozen:
+            raw = predict_development_ensemble(frozen["models"], x)
+        else:
+            raise RuntimeError(
+                "Legacy single-model frozen scorer is incompatible with the "
+                "ensemble-aligned external evaluation protocol."
+            )
         p = apply_platt(raw, frozen["calibration"])
         y = cohort["TARGET"].astype("int8").to_numpy()
         threshold = float(freeze["frozen_threshold"])
@@ -92,6 +101,9 @@ def main():
             "positive_rate": float(y.mean()),
             "frozen_scorer_sha256_verified": scorer_sha,
             "frozen_model_sha256": freeze["development_refit_model_sha256"],
+            "scoring_architecture": freeze.get("scoring_architecture"),
+            "ensemble_model_count": frozen.get("ensemble_model_count"),
+            "ensemble_aggregation": frozen.get("ensemble_aggregation"),
             "frozen_threshold": threshold,
             "threshold_changed": False,
             "recalibration_performed": False,

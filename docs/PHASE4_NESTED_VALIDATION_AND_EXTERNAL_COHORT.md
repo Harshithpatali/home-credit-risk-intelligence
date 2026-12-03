@@ -22,7 +22,7 @@ Repeated splits contain the same applicants; do not pool their counts as indepen
 
 ## 4. Frozen model and threshold
 
-The run freezes the Phase 2 selected configuration, then refits a new LightGBM model on the original 80% development pool only. It does not use the previously evaluated 20% holdout for model fitting. A Platt mapping and a development-only threshold are fitted from nested OOF predictions. The refitted model, scorer and manifest are stored under phase4/frozen/.
+The run freezes the Phase 2 selected configuration and constructs a development-only 3-by-3 ensemble. Each member follows the same inner-fold member seed scheme used in the nested outer-fold ensembles. Scoring averages all member positive-class probabilities, then applies the frozen Platt mapping and development-only threshold. The previously evaluated 20% holdout is excluded from every member fit. The ensemble, scorer and manifest are stored under phase4/frozen/. The final refit partitions differ from the outer-fold training partitions, but the ensemble size, member training rule, aggregation and calibration/decision pipeline are aligned.
 
 The threshold is a diagnostic operating point, not an approved lending policy. It must not change after external cohort labels are opened. Phase 2 configuration selection still used this development pool, so this phase does not eliminate earlier selection optimism.
 
@@ -43,4 +43,4 @@ This run does not claim that a compatible new cohort has been obtained. The next
 
 The JSON sidecar must include source_name, source_documentation_uri, license_or_access_basis, cohort_start_date, cohort_end_date, target_name=TARGET, target_definition, target_observation_window, target_maturity_confirmed=true, features_available_at_application=true, feature_pipeline_version, independent_of_home_credit_train=true, and reviewed_for_target_compatibility=true.
 
-These fields are evidence requirements, not proof by themselves. The manual external-evaluation workflow refuses incompatible targets, immature labels, feature-schema mismatch, duplicate/overlapping applicant IDs, or an unverified frozen scorer checksum. It performs no training, recalibration or threshold selection.
+These fields are evidence requirements, not proof by themselves. The manual external-evaluation workflow refuses incompatible targets, immature labels, feature-schema mismatch, duplicate/overlapping applicant IDs, or an unverified frozen scorer checksum. It performs no training, recalibration or threshold selection. The evaluator requires the ensemble scorer format and refuses legacy single-model scorers.

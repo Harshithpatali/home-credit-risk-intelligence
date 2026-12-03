@@ -176,3 +176,30 @@ def test_subgroup_error_rate_ratios_use_matching_nested_predictions():
     assert reviewed.loc[0, "fpr_ratio_to_global"] == pytest.approx(3.0)
     assert reviewed.loc[0, "fnr_ratio_to_global"] == pytest.approx(0.0)
 
+
+
+def test_frozen_development_ensemble_averages_member_probabilities():
+    from scripts.phase4_nested_validation import predict_development_ensemble
+
+    class ConstantModel:
+        def __init__(self, probability):
+            self.probability = probability
+
+        def predict_proba(self, frame):
+            positive = np.full(len(frame), self.probability)
+            return np.column_stack([1.0 - positive, positive])
+
+    frame = pd.DataFrame({"x": [1, 2, 3]})
+    ensemble = [
+        [ConstantModel(0.1), ConstantModel(0.3)],
+        [ConstantModel(0.5), ConstantModel(0.7)],
+    ]
+    scores = predict_development_ensemble(ensemble, frame)
+    assert scores == pytest.approx([0.4, 0.4, 0.4])
+
+
+def test_frozen_development_ensemble_rejects_empty_members():
+    from scripts.phase4_nested_validation import predict_development_ensemble
+
+    with pytest.raises(ValueError, match="at least one model"):
+        predict_development_ensemble([], pd.DataFrame({"x": [1]}))
