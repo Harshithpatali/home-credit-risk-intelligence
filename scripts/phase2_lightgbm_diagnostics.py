@@ -179,6 +179,55 @@ def normalize_tree_shap_contributions(contributions, feature_count):
     return values
 
 
+def compute_explanation_importance(booster, transformed, feature_names):
+    """Compute native TreeSHAP on dense input, with an explicit gain fallback.
+
+    Some LightGBM builds return an unsupported scalar/shape for pred_contrib on
+    sparse matrices. Densify only the bounded explanation sample. If the build
+    still cannot return valid SHAP values, keep the pipeline alive and use the
+    separately labelled gain-importance fallback.
+    """
+    names=np.asarray(feature_names).astype(str)
+    if names.ndim != 1 or len(names)==0:
+        raise ValueError("Expected non-empty one-dimensional transformed feature names.")
+    try:
+        dense=transformed.toarray() if hasattr(transformed,"toarray") else transformed
+        dense=np.asarray(dense,dtype=np.float64,order="C")
+        if dense.ndim != 2 or dense.shape[1] != len(names):
+            raise ValueError(
+                f"Explanation input shape {dense.shape} does not match {len(names)} features."
+            )
+        raw=booster.predict(dense,pred_contrib=True)
+        contributions=normalize_tree_shap_contributions(raw,feature_count=len(names))
+        mean_abs=np.abs(contributions[:,:-1]).mean(axis=0)
+        gain=np.asarray(booster.feature_importance(importance_type="gain"),dtype=float)
+        if gain.shape != (len(names),):
+            raise ValueError(f"Gain importance shape {gain.shape} does not match {(len(names),)}.")
+        table=pd.DataFrame({
+            "transformed_feature":names,
+            "importance_method":"lightgbm_native_treeshap",
+            "importance_score":mean_abs,
+            "mean_absolute_shap":mean_abs,
+            "gain_importance":gain,
+        }).sort_values("importance_score",ascending=False)
+        return table,"lightgbm_native_treeshap",None
+    except Exception as exc:
+        gain=np.asarray(booster.feature_importance(importance_type="gain"),dtype=float)
+        if gain.shape != (len(names),):
+            raise RuntimeError(
+                f"TreeSHAP failed and gain fallback has shape {gain.shape}; "
+                f"expected {(len(names),)}."
+            ) from exc
+        table=pd.DataFrame({
+            "transformed_feature":names,
+            "importance_method":"lightgbm_gain_fallback",
+            "importance_score":gain,
+            "mean_absolute_shap":np.full(len(names),np.nan,dtype=float),
+            "gain_importance":gain,
+        }).sort_values("importance_score",ascending=False)
+        return table,"lightgbm_gain_fallback",f"{type(exc).__name__}: {exc}"
+
+
 def best_f1_threshold(y, p):
     thresholds = np.unique(np.quantile(p, np.linspace(0.01, 0.99, 199)))
     return max(
@@ -339,21 +388,18 @@ def main():
                                 labels=["Low", "Moderate", "High", "Very high"]).astype(str),
         })
 
-        # Native LightGBM TreeSHAP contributions on a bounded training sample.
+        # Native TreeSHAP on a bounded dense sample avoids sparse pred_contrib
+        # paths that can return unsupported scalar outputs in some LightGBM builds.
+        # If SHAP remains unavailable, emit clearly labelled gain importance.
         sample_n = min(5000, len(x))
         sample = x.sample(n=sample_n, random_state=SEED)
         transformed = final_model.named_steps["preprocess"].transform(sample)
         booster = final_model.named_steps["model"].booster_
-        contributions = booster.predict(transformed, pred_contrib=True)
         feature_names = final_model.named_steps["preprocess"].get_feature_names_out()
-        contributions = normalize_tree_shap_contributions(
-            contributions, feature_count=len(feature_names)
+        explanation_table, explanation_method, explanation_error = (
+            compute_explanation_importance(booster, transformed, feature_names)
         )
-        mean_abs = np.abs(contributions[:, :-1]).mean(axis=0)
-        shap_table = pd.DataFrame({
-            "transformed_feature": feature_names.astype(str),
-            "mean_absolute_shap": mean_abs,
-        }).sort_values("mean_absolute_shap", ascending=False).head(100)
+        explanation_table = explanation_table.head(100)
 
         # Feature-level missingness/coverage diagnostics, not automatic deletion.
         missing = pd.DataFrame({
@@ -377,7 +423,7 @@ def main():
             "risk_deciles": deciles,
             "calibration_bins": calibration,
             "error_cases_top5000": errors,
-            "shap_global_top100": shap_table,
+            "global_feature_importance_top100": explanation_table,
             "feature_missingness": missing,
             "subgroup_metrics": pd.DataFrame(segment_rows),
             "test_risk_scores": scores,
@@ -451,8 +497,13 @@ def main():
                     "contract_type", "income_type", "organization_type",
                     "gender", "education_type",
                 ],
-                "shap_sample_rows": int(sample_n),
-                "shap_method": "LightGBM native TreeSHAP pred_contrib; mean absolute contribution",
+                "explanation_sample_rows": int(sample_n),
+                "explanation_method": explanation_method,
+                "explanation_fallback_reason": explanation_error,
+                "importance_semantics": (
+                    "Native TreeSHAP mean absolute contribution when available; otherwise "
+                    "LightGBM gain importance. Gain is not SHAP."
+                ),
                 "subgroup_metrics": segment_rows,
                 "missingness_is_diagnostic_not_a_drop_rule": True,
             },
@@ -463,7 +514,8 @@ def main():
                 "The prior calibration partition is now part of the Phase 2 development pool; this is a later-stage model-development experiment.",
                 "No claim of generalization to future applicants is made.",
                 "The Kaggle test set is unlabelled and is used only for risk scoring.",
-                "SHAP values are global sampled explanations, not causal effects.",
+                "Global model explanations and importance values are not causal effects.",
+                "When native TreeSHAP is unavailable, the report identifies the gain-importance fallback and leaves SHAP values null.",
             ],
         }
         report_path = root / "phase2_report.json"

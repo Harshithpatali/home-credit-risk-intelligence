@@ -5,6 +5,7 @@ from scripts.phase2_lightgbm_diagnostics import (
     best_f1_threshold, calibration_bins, decile_table, probability_metrics,
     normalize_tree_shap_contributions, phase2_development_indices,
     replace_infinite_values, build_pipeline, BASE_PARAMS, CONFIGS,
+    compute_explanation_importance,
 )
 
 
@@ -142,3 +143,55 @@ def test_tree_shap_normalizer_accepts_binary_list_of_sparse_class_outputs():
         [csr_matrix(negative_class), csr_matrix(positive_class)], 4
     )
     assert np.array_equal(actual, positive_class)
+
+
+
+def test_tree_shap_scalar_result_uses_explicit_gain_fallback():
+    class ScalarShapBooster:
+        def predict(self, data, pred_contrib=False):
+            assert isinstance(data, np.ndarray)
+            assert data.ndim == 2
+            assert pred_contrib is True
+            return np.asarray(0.0)
+
+        def feature_importance(self, importance_type="gain"):
+            assert importance_type == "gain"
+            return np.array([1.5, 3.0, 0.5])
+
+    matrix = np.array([[1.0, 2.0, 3.0], [2.0, 3.0, 4.0]])
+    table, method, error = compute_explanation_importance(
+        ScalarShapBooster(), matrix, ["a", "b", "c"]
+    )
+    assert method == "lightgbm_gain_fallback"
+    assert "TreeSHAP shape ()" in error
+    assert table.iloc[0]["transformed_feature"] == "b"
+    assert table.iloc[0]["gain_importance"] == 3.0
+    assert table["mean_absolute_shap"].isna().all()
+    assert table["importance_method"].eq("lightgbm_gain_fallback").all()
+
+
+def test_tree_shap_dense_result_produces_native_shap_importance():
+    class ValidShapBooster:
+        def predict(self, data, pred_contrib=False):
+            assert isinstance(data, np.ndarray)
+            assert data.flags["C_CONTIGUOUS"]
+            assert pred_contrib is True
+            return np.array([[0.2, -0.1, 0.05], [0.4, 0.3, -0.02]])
+
+        def feature_importance(self, importance_type="gain"):
+            return np.array([4.0, 5.0])
+
+    table, method, error = compute_explanation_importance(
+        ValidShapBooster(), np.array([[1.0, 2.0], [2.0, 3.0]]), ["a", "b"]
+    )
+    assert method == "lightgbm_native_treeshap"
+    assert error is None
+    assert table.iloc[0]["transformed_feature"] == "a"
+    assert np.isclose(table.iloc[0]["mean_absolute_shap"], 0.3)
+    assert table["importance_method"].eq("lightgbm_native_treeshap").all()
+
+
+def test_tree_shap_scalar_is_rejected_by_shape_normalizer():
+    import pytest
+    with pytest.raises(ValueError, match="TreeSHAP shape"):
+        normalize_tree_shap_contributions(np.asarray(0.0), feature_count=979)
