@@ -138,14 +138,29 @@ def fold_metric_summary(fold_rows):
 
 
 def normalize_tree_shap_contributions(contributions, feature_count):
-    """Return binary-class SHAP contributions as (rows, features + bias).
+    """Return positive-class TreeSHAP values as (rows, features + bias).
 
-    LightGBM versions/builds may expose binary contributions as either a
-    2-D matrix or a 3-D class-aware array. Normalize explicitly and fail
-    loudly for ambiguous shapes rather than creating a malformed report.
+    LightGBM may return a dense matrix, a scipy sparse matrix, a class-aware
+    3-D array, or a list of sparse matrices (one per class). For binary
+    classification, select the positive-class contribution matrix when a
+    class list is returned. Convert sparse results explicitly before NumPy
+    coercion: np.asarray(scipy_sparse_matrix) creates a zero-dimensional
+    object array and hides the actual matrix shape.
     """
-    values = np.asarray(contributions)
     expected = feature_count + 1
+
+    if isinstance(contributions, (list, tuple)):
+        if len(contributions) not in (1, 2):
+            raise ValueError(
+                f"Unsupported TreeSHAP class-list length {len(contributions)}; "
+                "expected one binary output or two class outputs."
+            )
+        contributions = contributions[-1]
+
+    if hasattr(contributions, "toarray") and callable(contributions.toarray):
+        contributions = contributions.toarray()
+
+    values = np.asarray(contributions)
     if values.ndim == 3:
         if values.shape[1] == expected and values.shape[2] in (1, 2):
             values = values[:, :, -1]
