@@ -19,7 +19,10 @@ import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 
-from phase2_lightgbm_diagnostics import BASE_PARAMS, SEED, build_pipeline
+try:
+    from .phase2_lightgbm_diagnostics import BASE_PARAMS, SEED, build_pipeline
+except ImportError:  # Executed directly as a GitHub Actions script
+    from phase2_lightgbm_diagnostics import BASE_PARAMS, SEED, build_pipeline
 
 BUCKET = os.getenv("R2_BUCKET", "home-credit-risk-data")
 TRAIN_KEY = "features/latest/features_train.parquet"
