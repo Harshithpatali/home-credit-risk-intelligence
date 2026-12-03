@@ -49,3 +49,5 @@ jobs:
         run: python scripts/sql_eda.py
       - name: Stage 4 — model benchmark and test scoring
         run: python scripts/train_models.py
+      - name: Stage 5 — application-only versus full-feature ablation
+        run: python scripts/feature_ablation.py
