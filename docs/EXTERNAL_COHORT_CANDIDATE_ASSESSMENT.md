@@ -2,6 +2,12 @@
 
 **Decision:** no publicly available labelled cohort has been accepted as a direct external validation set for the frozen 456-feature Home Credit Default Risk scorer.
 
+## Target-definition constraint
+
+The 2018 Home Credit column dictionary describes `TARGET=1` as payment difficulties: a late payment of more than X days on at least one of the first Y instalments. The public dictionary does not reveal the values of X or Y. This means a later cohort cannot be declared label-compatible merely because its target is called “default” or “payment difficulty”; the data owner must confirm the operational definition and observation window.
+
+Source reference: https://www.kaggle.com/competitions/home-credit-default-risk
+
 ## Candidate A — Home Credit Credit Risk Model Stability (2024)
 
 Official competition page: https://www.kaggle.com/competitions/home-credit-credit-risk-model-stability/data
