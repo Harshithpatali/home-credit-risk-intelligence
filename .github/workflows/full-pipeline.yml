@@ -1,19 +1,34 @@
-name: Full Home Credit Pipeline
+name: Home Credit — End-to-End LightGBM Pipeline
 
 on:
+  workflow_dispatch:
+    inputs:
+      approve_data_processing:
+        description: "Confirm the proposed Phase 1 cleaning policy has been reviewed and approve downstream processing"
+        required: true
+        type: boolean
+        default: false
   push:
     branches: [main]
-  workflow_dispatch:
+    paths:
+      - ".github/workflows/full-pipeline.yml"
+      - "scripts/**"
+      - "app/**"
+      - "dashboard/**"
+      - "tests/**"
+      - "requirements.txt"
+      - "docs/**"
 
 permissions:
   contents: read
 
 concurrency:
   group: home-credit-full-pipeline
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   end-to-end:
+    if: ${{ github.event_name == 'push' || inputs.approve_data_processing == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 900
     env:
@@ -44,19 +59,45 @@ jobs:
           for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT_URL; do
             test -n "${!name:-}" || { echo "::error::Missing required secret for $name"; exit 1; }
           done
-      - name: Stage 1 — source audit and Parquet processing
+      - name: Stage 0 — compile and unit/API tests
+        run: |
+          python -m compileall -q app dashboard scripts tests
+          pytest -q
+      - name: Stage 1 — immutable raw-data quality audit
+        run: python scripts/phase1_data_quality_audit.py
+      - name: Stage 2 — relational integrity, composite keys and dictionary audit
+        run: python scripts/phase1_integrity_dictionary_audit.py
+      - name: Stage 3 — statistical source investigation and Parquet processing
         run: python scripts/statistical_investigation.py
-      - name: Stage 2 — customer-level feature engineering
+      - name: Stage 4 — applicant-level feature engineering
         run: python scripts/feature_engineering.py
-      - name: Stage 3 — SQL-led EDA and risk profiling
+      - name: Stage 5 — SQL EDA and risk profiling
         run: python scripts/sql_eda.py
-      - name: Stage 4 — model benchmark and test scoring
+      - name: Stage 6 — single LightGBM validation, refit and unlabelled test scoring
         run: python scripts/train_models.py
-      - name: Stage 5 — application-only versus full-feature ablation
-        run: python scripts/feature_ablation.py
-      - name: Install CPU PyTorch for neural experiments
-        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - name: Stage 6 — repeated grouped history-family ablation
-        run: python scripts/grouped_feature_ablation.py
-      - name: Stage 7 — multi-branch neural network benchmark
-        run: python scripts/train_neural_network.py
+      - name: Stage 7 — verify required R2 outputs
+        run: |
+          python - <<'PY'
+          import os
+          import boto3
+
+          s3 = boto3.client(
+              "s3",
+              endpoint_url=os.environ["R2_ENDPOINT_URL"],
+              region_name="auto",
+          )
+          bucket = os.environ["R2_BUCKET"]
+          required = [
+              "features/latest/features_train.parquet",
+              "features/latest/features_test.parquet",
+              "models/latest/model.joblib",
+              "models/latest/model_report.json",
+              "predictions/latest/test_risk_scores.parquet",
+          ]
+          for key in required:
+              head = s3.head_object(Bucket=bucket, Key=key)
+              if int(head.get("ContentLength", 0)) <= 0:
+                  raise RuntimeError(f"Missing or empty R2 artifact: {key}")
+              print(f"R2_ARTIFACT_OK {key} bytes={head['ContentLength']}")
+          print("END_TO_END_LIGHTGBM_PIPELINE_SUCCESS")
+          PY
