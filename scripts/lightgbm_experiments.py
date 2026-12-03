@@ -220,7 +220,7 @@ def main():
         base_calibrator = build_pipeline(dev_x[selected_cols], class_weight, SEED + 10)
         base_calibrator.fit(dev_x[selected_cols], dev_y)
 
-        # Fit a probability calibrator using only dedicated calibration data.
+        # Fit sigmoid calibration on the dedicated calibration partition.
         raw_cal = base_calibrator.predict_proba(cal_x[selected_cols])[:, 1]
         raw_cal_brier = float(brier_score_loss(cal_y, raw_cal))
         raw_cal_ece = float(np.mean([
