@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: home-credit-phase2-lightgbm
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   diagnostics-and-optimization:
