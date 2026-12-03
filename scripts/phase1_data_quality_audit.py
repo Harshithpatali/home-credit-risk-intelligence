@@ -243,7 +243,8 @@ def main() -> None:
                 table_rows.append({
                     "file": filename, "rows": row_count, "columns": len(cols),
                     "null_cells": null_cells, "exact_duplicate_rows": full_dupes,
-                    "target_distribution": target,
+                    # Encode class counts as JSON text to keep the CSV strictly tabular.
+                    "target_distribution": json.dumps(target, sort_keys=True) if target is not None else None,
                 })
                 print(f"PROFILED {filename}: {row_count:,} rows, {len(cols)} columns, {full_dupes:,} exact duplicate rows")
 
