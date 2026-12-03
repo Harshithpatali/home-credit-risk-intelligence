@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       approve_data_processing:
-        description: "Confirm the proposed Phase 1 cleaning policy has been reviewed and approve downstream processing"
+        description: "Confirm the reviewed Phase 1 policy and approve the leakage-safe LightGBM experiment run"
         required: true
         type: boolean
         default: false
