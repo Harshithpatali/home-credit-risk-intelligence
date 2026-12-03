@@ -318,6 +318,7 @@ def main():
         ids = ids_all.iloc[dev_idx].reset_index(drop=True)
         repeat_metric_rows, fold_metric_rows = [], []
         threshold_frames, calibration_frames, decile_frames = [], [], []
+        threshold_summary_rows = []
         repeat_vectors, threshold_predictions = [], {}
         prediction_frame = pd.DataFrame({"SK_ID_CURR": ids, "TARGET": y})
 
@@ -351,6 +352,7 @@ def main():
             )
             threshold_frames.append(thresholds)
             threshold_predictions[repeat] = crossfit_pred
+            threshold_summary_rows.append({"repeat": repeat, "fixed_0_5": fixed, "cross_fitted": crossfit})
             print("PHASE3_REPEAT", json.dumps(repeat_metric_rows[-1], sort_keys=True))
             print("PHASE3_THRESHOLD", json.dumps({
                 "repeat": repeat, "fixed_0_5": fixed, "cross_fitted": crossfit,
@@ -426,6 +428,7 @@ def main():
             "calibration_summary_by_repeat": calibration_by_repeat,
             "ranking_stability_across_repeats": stability,
             "threshold_validation": {
+                "summary_by_repeat": threshold_summary_rows,
                 "cross_fitted_fold_results": thresholds.to_dict(orient="records"),
                 "note": "Diagnostic operating points only; not a lending policy, cost-optimal threshold or fairness conclusion.",
             },
