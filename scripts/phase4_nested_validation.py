@@ -172,13 +172,16 @@ def risk_decile_bins(y, p, repeat):
     return pd.DataFrame(rows)
 
 
-def nested_threshold_cv(x, y, model_factory, outer_seeds=REPEAT_SEEDS):
+def nested_threshold_cv(
+    x, y, model_factory, outer_seeds=REPEAT_SEEDS,
+    outer_splits=OUTER_SPLITS, inner_splits=INNER_SPLITS,
+):
     """Fit calibrator/threshold in each outer training fold; evaluate only on outer fold."""
     x = x.reset_index(drop=True)
     y = pd.Series(np.asarray(y, dtype=np.int8)).reset_index(drop=True)
     repeats, fold_rows, threshold_rows = [], [], []
     for repeat, seed in enumerate(outer_seeds, start=1):
-        outer = StratifiedKFold(n_splits=OUTER_SPLITS, shuffle=True, random_state=seed)
+        outer = StratifiedKFold(n_splits=outer_splits, shuffle=True, random_state=seed)
         raw_oof = np.full(len(y), np.nan, dtype=float)
         calibrated_oof = np.full(len(y), np.nan, dtype=float)
         threshold_pred = np.zeros(len(y), dtype=bool)
@@ -187,7 +190,7 @@ def nested_threshold_cv(x, y, model_factory, outer_seeds=REPEAT_SEEDS):
             x_train = x.iloc[outer_train].reset_index(drop=True)
             y_train = y.iloc[outer_train].reset_index(drop=True)
             x_valid = x.iloc[outer_valid]
-            inner = StratifiedKFold(n_splits=INNER_SPLITS, shuffle=True,
+            inner = StratifiedKFold(n_splits=inner_splits, shuffle=True,
                                     random_state=seed + 1000 + outer_fold)
             inner_oof = np.full(len(y_train), np.nan, dtype=float)
             valid_scores = []
