@@ -1,4 +1,4 @@
-"""Read detailed Phase 1 follow-up reports from private Cloudflare R2."""
+"""Read the latest completed Phase 1 follow-up reports from private Cloudflare R2."""
 import csv, io, json, os
 import boto3
 
