@@ -412,7 +412,9 @@ def main():
                 "phase1_holdout_random_state": PHASE1_HOLDOUT_SEED,
                 "phase1_holdout_rows_excluded": int(len(prior_holdout_idx)),
                 "phase1_holdout_used_in_phase3": False, "kaggle_test_used": False,
-                "model_selection_or_parameter_tuning": False,
+                "phase3_parameter_search": False,
+                "configuration_was_selected_on_same_development_pool_in_phase2": True,
+                "phase3_is_independent_confirmation": False,
                 "threshold_method": "Each fold threshold is selected on the other two folds' OOF scores and labels, then evaluated on the omitted fold.",
                 "calibration_method": "Ten equal-frequency reliability bins with Wilson 95% intervals; calibration slope/intercept are descriptive OOF diagnostics only.",
                 "risk_decile_definition": "Decile 1 is the highest predicted-risk 10%; decile 10 is the lowest.",
@@ -440,6 +442,7 @@ def main():
                 "interpretation": "Raw differences can reflect prevalence, sample size, measurement and label mechanisms. These are descriptive, not a legal fairness assessment.",
             },
             "limitations": [
+                "The Phase 2 configuration was selected using OOF metrics from this same development pool; Phase 3 repeats measure split sensitivity, not independent confirmation of the selected winner.",
                 "The previously evaluated Phase 1 holdout is excluded but is not a fresh independent test set.",
                 "Repeated OOF results are development diagnostics, not external or temporal validation.",
                 "The Kaggle test set is unlabelled and was not used for evaluation.",
