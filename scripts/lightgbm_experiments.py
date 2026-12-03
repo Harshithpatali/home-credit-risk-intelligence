@@ -228,10 +228,12 @@ def main():
             for mask in np.array_split(np.argsort(raw_cal), 10)
             if len(mask)
         ]))
-        try:
-            calibrated = CalibratedClassifierCV(estimator=base_calibrator, method="sigmoid", cv="prefit")
-        except TypeError:
-            calibrated = CalibratedClassifierCV(base_calibrator, method="sigmoid", cv="prefit")
+        # sklearn 1.9 removed the legacy cv="prefit" option; use the public
+        # FrozenEstimator API so calibration data never refits the base model.
+        from sklearn.frozen import FrozenEstimator
+        calibrated = CalibratedClassifierCV(
+            estimator=FrozenEstimator(base_calibrator), method="sigmoid"
+        )
         calibrated.fit(cal_x[selected_cols], cal_y)
         calibrated_cal = calibrated.predict_proba(cal_x[selected_cols])[:, 1]
         threshold = choose_threshold(cal_y.to_numpy(), calibrated_cal)
