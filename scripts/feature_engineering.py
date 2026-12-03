@@ -121,6 +121,49 @@ def main() -> None:
                     f"CREATE VIEW {qident(table)} AS SELECT * FROM read_parquet({parquet_source})"
                 )
 
+            # Materialize orphan-exclusion diagnostics before applicant mapping.
+            # The raw history tables remain untouched; only records with a validated
+            # parent key can be attributed to an applicant.
+            orphan_relationships = [
+                ("bureau_balance", "SK_ID_BUREAU", "bureau", "SK_ID_BUREAU"),
+                ("POS_CASH_balance", "SK_ID_PREV", "previous_application", "SK_ID_PREV"),
+                ("credit_card_balance", "SK_ID_PREV", "previous_application", "SK_ID_PREV"),
+                ("installments_payments", "SK_ID_PREV", "previous_application", "SK_ID_PREV"),
+            ]
+            orphan_diagnostics = []
+            for child, child_key, parent, parent_key in orphan_relationships:
+                row = con.execute(f"""
+                    WITH p AS (
+                        SELECT DISTINCT {qident(parent_key)} AS k
+                        FROM {qident(parent)}
+                        WHERE {qident(parent_key)} IS NOT NULL
+                    )
+                    SELECT
+                        COUNT(*) AS source_rows,
+                        COUNT(*) FILTER (
+                            WHERE c.{qident(child_key)} IS NOT NULL
+                        ) AS nonnull_child_key_rows,
+                        COUNT(*) FILTER (
+                            WHERE c.{qident(child_key)} IS NULL
+                        ) AS null_child_key_rows,
+                        COUNT(*) FILTER (
+                            WHERE c.{qident(child_key)} IS NOT NULL AND p.k IS NULL
+                        ) AS orphan_child_rows,
+                        COUNT(DISTINCT c.{qident(child_key)}) FILTER (
+                            WHERE c.{qident(child_key)} IS NOT NULL AND p.k IS NULL
+                        ) AS distinct_orphan_keys
+                    FROM {qident(child)} c
+                    LEFT JOIN p ON c.{qident(child_key)} = p.k
+                """).fetchone()
+                orphan_diagnostics.append({
+                    "child_table": child, "child_key": child_key,
+                    "parent_table": parent, "parent_key": parent_key,
+                    "source_rows": int(row[0]), "nonnull_child_key_rows": int(row[1]),
+                    "null_child_key_rows": int(row[2]), "orphan_child_rows": int(row[3]),
+                    "distinct_orphan_keys": int(row[4]),
+                    "feature_attribution": "inner-join to verified parent; orphan rows excluded",
+                })
+
             # Resolve SK_ID_CURR for history tables whose native key is SK_ID_PREV.
             con.execute("""
                 CREATE VIEW credit_card_customer AS
@@ -297,6 +340,7 @@ def main() -> None:
                 "source_manifest": SOURCE_MANIFEST,
                 "source_r2_verification": verification,
                 "aggregation_tables": aggregate_metadata,
+                "orphan_relationship_diagnostics": orphan_diagnostics,
                 "train": train_metadata, "test": test_metadata,
                 "train_test_feature_columns_match": True,
                 "target_present_only_in_train": True,
@@ -305,6 +349,7 @@ def main() -> None:
                     "Every one-to-many history table is aggregated to one row per SK_ID_CURR before joining.",
                     "Credit card, instalment and POS cash history are mapped through previous_application SK_ID_PREV.",
                     "Bureau balance is mapped through bureau SK_ID_BUREAU.",
+                    "Child rows without verified parent keys are excluded from applicant attribution but preserved in immutable raw sources; exact unmatched keys and rows are recorded in orphan_relationship_diagnostics.",
                     "Numeric source columns use count, mean, min, max, sum and sample standard deviation.",
                     "Application train TARGET is retained only in the training output.",
                     "No sentinel replacement, imputation, scaling, categorical encoding or target-informed feature selection is performed in this phase.",
