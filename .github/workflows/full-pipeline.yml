@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   end-to-end:
-    if: ${{ github.event_name == 'push' || inputs.approve_data_processing == true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_data_processing == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 900
     env:
