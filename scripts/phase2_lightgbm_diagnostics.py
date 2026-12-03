@@ -340,7 +340,8 @@ def main():
             head = s3.head_object(Bucket=BUCKET, Key=key)
             if int(head["ContentLength"]) != path.stat().st_size:
                 raise RuntimeError(f"R2 size verification failed: {key}")
-            report["artifacts"][name]["r2_key"] = key if name in report["artifacts"] else key
+            if name in report["artifacts"]:
+                report["artifacts"][name]["r2_key"] = key
             print("PHASE2_R2_OK", key, path.stat().st_size)
 
         # Rewrite report with full R2 artifact keys, then upload run/latest report.
