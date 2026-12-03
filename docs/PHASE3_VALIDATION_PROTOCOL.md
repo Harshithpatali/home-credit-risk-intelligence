@@ -9,7 +9,7 @@ Phase 3 evaluates the frozen Phase 2 shallow_trees LightGBM specification. It is
 - Source: features/latest/features_train.parquet in the private R2 bucket.
 - Recreate the original Phase 1 stratified 80/20 split using random_state=42.
 - Exclude all 61,503 rows from the old 20% holdout. That holdout was already evaluated in earlier experiments; it must not be relabelled as a fresh independent test.
-- On the remaining 80% development pool, generate three repetitions of stratified three-fold out-of-fold predictions using fixed LightGBM parameters.
+- On the remaining 80% development pool, generate three repetitions of stratified three-fold out-of-fold predictions using fixed LightGBM parameters. The shallow_trees specification was selected in Phase 2 using OOF results from this same development pool. Phase 3 therefore measures split sensitivity and stability; it is not an independent confirmation of the previously selected winner and may retain selection optimism.
 - Never read Kaggle test labels. The Kaggle test set is unlabelled.
 
 ## Calibration
