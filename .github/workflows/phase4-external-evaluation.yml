@@ -1,0 +1,66 @@
+name: Home Credit — Frozen External Cohort Evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      cohort_r2_key:
+        description: "Reviewed applicant-level Parquet object key in R2"
+        required: true
+        type: string
+      cohort_manifest_r2_key:
+        description: "Reviewed cohort manifest JSON object key in R2"
+        required: true
+        type: string
+      approve_external_evaluation:
+        description: "Confirm target definition, label maturity, license and feature lineage were reviewed"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-credit-frozen-external-evaluation
+  cancel-in-progress: false
+
+jobs:
+  external-evaluation:
+    if: ${{ inputs.approve_external_evaluation == true && inputs.cohort_r2_key != '' && inputs.cohort_manifest_r2_key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET: home-credit-risk-data
+      EXTERNAL_COHORT_R2_KEY: ${{ inputs.cohort_r2_key }}
+      EXTERNAL_COHORT_MANIFEST_R2_KEY: ${{ inputs.cohort_manifest_r2_key }}
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Validate R2 secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT_URL; do
+            test -n "${!name:-}" || { echo "::error::Missing required secret for $name"; exit 1; }
+          done
+      - name: Compile and test external evaluation code
+        run: |
+          python -m compileall -q scripts tests
+          pytest -q
+      - name: Evaluate frozen model and threshold without refitting
+        run: python scripts/evaluate_frozen_external_cohort.py
