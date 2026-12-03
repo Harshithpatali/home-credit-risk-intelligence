@@ -288,9 +288,17 @@ def subgroup_metrics(frame, y, p, predictions):
     return pd.DataFrame(rows)
 
 
+def json_safe_records(frame: pd.DataFrame):
+    """Convert dataframe records to JSON-safe Python values, replacing NaN/NaT with null."""
+    safe = frame.astype(object).where(pd.notna(frame), None)
+    return safe.to_dict(orient="records")
+
+
 def review_existing_subgroups(existing):
     review = existing.copy()
-    review["abs_calibration_gap"] = review["mean_prediction_minus_observed_rate"].abs()
+    review["abs_calibration_gap"] = pd.to_numeric(
+        review["mean_prediction_minus_observed_rate"], errors="coerce"
+    ).abs()
     columns = {
         "calibration_gap_rank": ("abs_calibration_gap", False),
         "false_negative_rate_rank": ("false_negative_rate_at_cross_fitted_threshold", False),
@@ -300,7 +308,11 @@ def review_existing_subgroups(existing):
         "precision_rank": ("precision_at_cross_fitted_threshold", True),
     }
     for name, (col, ascending) in columns.items():
-        review[name] = review[col].rank(method="min", ascending=ascending).astype(int)
+        numeric = pd.to_numeric(review[col], errors="coerce")
+        # Undefined rates in all-positive/all-negative tiny groups remain in the
+        # audit table and rank after defined observations; never drop the group.
+        ranks = numeric.rank(method="min", ascending=ascending, na_option="bottom")
+        review[name] = ranks.fillna(len(review) + 1).astype(int)
     review["screening_priority_count"] = (
         (review["calibration_gap_rank"] <= 8).astype(int)
         + (review["false_negative_rate_rank"] <= 8).astype(int)
@@ -525,19 +537,25 @@ def main():
             "existing_phase3_subgroup_review": {
                 "source_run_id": "20261203T170641Z",
                 "rows_reviewed": int(len(existing_subgroups)),
-                "highest_calibration_gap": subgroup_review.head(10).to_dict(orient="records"),
-                "highest_fnr": subgroup_review.sort_values(
-                    "false_negative_rate_at_cross_fitted_threshold", ascending=False
-                ).head(10).to_dict(orient="records"),
-                "highest_fpr": subgroup_review.sort_values(
-                    "false_positive_rate_at_cross_fitted_threshold", ascending=False
-                ).head(10).to_dict(orient="records"),
+                "highest_calibration_gap": json_safe_records(subgroup_review.head(10)),
+                "highest_fnr": json_safe_records(subgroup_review.sort_values(
+                    "false_negative_rate_at_cross_fitted_threshold", ascending=False, na_position="last"
+                ).head(10)),
+                "highest_fpr": json_safe_records(subgroup_review.sort_values(
+                    "false_positive_rate_at_cross_fitted_threshold", ascending=False, na_position="last"
+                ).head(10)),
+                "undefined_rate_groups_retained": int(
+                    subgroup_review[[
+                        "false_negative_rate_at_cross_fitted_threshold",
+                        "false_positive_rate_at_cross_fitted_threshold",
+                    ]].isna().any(axis=1).sum()
+                ),
             },
-            "existing_phase3_calibration_worst_bins": calibration_review.head(10).to_dict(orient="records"),
-            "existing_phase3_risk_deciles_with_wilson_ci": decile_review.to_dict(orient="records"),
-            "new_nested_subgroup_metrics": nested_subgroups.to_dict(orient="records"),
-            "new_nested_calibration_bins": nested_calibration.to_dict(orient="records"),
-            "new_nested_risk_deciles": nested_deciles.to_dict(orient="records"),
+            "existing_phase3_calibration_worst_bins": json_safe_records(calibration_review.head(10)),
+            "existing_phase3_risk_deciles_with_wilson_ci": json_safe_records(decile_review),
+            "new_nested_subgroup_metrics": json_safe_records(nested_subgroups),
+            "new_nested_calibration_bins": json_safe_records(nested_calibration),
+            "new_nested_risk_deciles": json_safe_records(nested_deciles),
             "external_evaluation": {
                 "status": "blocked_no_compatible_new_labelled_cohort_yet",
                 "reason": (
@@ -600,7 +618,7 @@ def main():
             "nested_threshold_median": nested_threshold_median,
             "frozen_threshold": frozen_threshold,
             "prior_subgroup_rows_reviewed": len(existing_subgroups),
-            "subgroup_high_priority": subgroup_review.head(8).to_dict(orient="records"),
+            "subgroup_high_priority": json_safe_records(subgroup_review.head(8)),
             "external_cohort_status": report["external_evaluation"]["status"],
             "frozen_scorer_key": scorer_key,
             "development_refit_model_key": model_key,
