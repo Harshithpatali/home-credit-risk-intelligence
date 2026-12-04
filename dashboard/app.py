@@ -346,6 +346,9 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
   m4.metric("Score confidence proxy",f"{row['Confidence proxy (%)']:.1f}%")
   st.caption("The 0.5 class cut is a reporting reference only. The model bundle does not define an approved decision threshold.")
   st.markdown(f"**Full engineered feature vector ({prepared.shape[1]} features)**")
+  st.caption("Values are the uploaded engineered inputs before the model pipeline's fitted imputation step. Missing values are shown as null; the model applies its trained preprocessing internally.")
+  if not str(row["Actual TARGET"]) == "Not available":
+   st.caption("Actual TARGET is displayed from the uploaded file. Predictions on model-training rows are in-sample and must not be treated as holdout validation.")
   feature_details=pd.DataFrame({
       "Feature":prepared.columns.astype(str),
       "Value":prepared.iloc[i].to_numpy()
