@@ -260,7 +260,7 @@ with batch_tab:
  st.subheader("Batch scoring")
  st.caption(f"Upload the feature-engineered Home Credit test file converted to CSV. This model expects {len(feature_columns)} engineered columns; raw application_test.csv and the EDA/quality report CSVs are not compatible.")
  csv_template=pd.DataFrame(columns=feature_columns).to_csv(index=False)
- st.download_button("Download {len(feature_columns)}-column CSV template".format(len=len(feature_columns)),
+ st.download_button(f"Download {len(feature_columns)}-column CSV template",
                     csv_template,"home_credit_batch_template.csv","text/csv")
  upload=st.file_uploader("Upload feature-engineered applicant CSV",type=["csv"])
  if upload is not None:
