@@ -1,0 +1,52 @@
+name: Home Credit — Phase 2D Calibration and Threshold Audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/phase2_lightgbm_calibration.py"
+      - "tests/test_phase2_lightgbm_calibration.py"
+      - ".github/workflows/phase2-calibration.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-credit-phase2-calibration
+  cancel-in-progress: false
+
+jobs:
+  calibration-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET: home-credit-risk-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Compile and run tests
+        run: |
+          python -m compileall -q scripts tests
+          pytest -q
+      - name: Validate R2 credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT_URL; do
+            test -n "${!name:-}" || { echo "::error::Missing required secret for $name"; exit 1; }
+          done
+      - name: Phase 2D — cross-fitted calibration and threshold audit
+        run: python scripts/phase2_lightgbm_calibration.py
