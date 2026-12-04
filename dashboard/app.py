@@ -239,8 +239,12 @@ st.sidebar.caption("Loaded from this repository and cached in the Streamlit proc
 single_tab,batch_tab,evidence_tab=st.tabs(["Single customer","Batch scoring","Model evidence"])
 with single_tab:
  st.subheader("Score one applicant")
- st.caption("Paste applicant-level source features as JSON. Required application ratios are calculated automatically.")
- raw_json=st.text_area("Applicant feature JSON",value="{}",height=220)
+ st.caption(f"This bundle expects {len(feature_columns)} engineered features. Download the JSON template to get the exact field names and valid formatting.")
+ json_template=json.dumps({name:None for name in feature_columns},indent=2)
+ st.download_button("Download formatted JSON feature template",json_template,
+                    "home_credit_applicant_template.json","application/json")
+ raw_json=st.text_area("Applicant feature JSON",value="{}",height=220,
+                       help="Paste one JSON object. Use double quotes around every field name and text value.")
  if st.button("Estimate risk score",type="primary"):
   try:
    payload=json.loads(raw_json)
@@ -254,7 +258,11 @@ with single_tab:
   except Exception as exc: st.error(f"Could not score this applicant: {exc}")
 with batch_tab:
  st.subheader("Batch scoring")
- upload=st.file_uploader("Upload CSV with applicant-level source features",type=["csv"])
+ st.caption(f"Upload the feature-engineered Home Credit test file converted to CSV. This model expects {len(feature_columns)} engineered columns; raw application_test.csv and the EDA/quality report CSVs are not compatible.")
+ csv_template=pd.DataFrame(columns=feature_columns).to_csv(index=False)
+ st.download_button("Download {len(feature_columns)}-column CSV template".format(len=len(feature_columns)),
+                    csv_template,"home_credit_batch_template.csv","text/csv")
+ upload=st.file_uploader("Upload feature-engineered applicant CSV",type=["csv"])
  if upload is not None:
   try:
    data=pd.read_csv(upload)
