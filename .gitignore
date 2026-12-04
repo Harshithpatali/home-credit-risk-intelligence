@@ -25,3 +25,4 @@ venv/
 data/
 !data/
 !data/home_credit_batch_scoring_30.csv
+!data/home_credit_batch_predictions_30.csv
