@@ -54,7 +54,7 @@ with eda_tab:
         if not missing.empty:
             st.markdown("**Missingness by feature**")
             top=missing.sort_values("missing_pct",ascending=False).head(25).sort_values("missing_pct")
-            st.bar_chart(top.set_index("column")[["missing_pct"]],horizontal=True)
+            st.bar_chart(top.set_index("column")[["missing_pct"]])
             st.dataframe(missing.sort_values("missing_pct",ascending=False).head(50),use_container_width=True,hide_index=True)
         associations=analytics["associations"]
         if not associations.empty and "standardized_mean_difference" in associations:
