@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/**'
+      - 'app/**'
       - 'dashboard/**'
       - 'requirements-streamlit.txt'
       - 'tests/**'
