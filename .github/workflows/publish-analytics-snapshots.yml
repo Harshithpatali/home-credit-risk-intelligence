@@ -1,0 +1,85 @@
+name: Publish EDA and data-quality dashboard snapshots
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-analytics-snapshots
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET: home-credit-risk-data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install R2 client
+        run: python -m pip install --upgrade pip boto3
+      - name: Download latest analytics evidence
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/analytics
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import boto3
+          bucket=os.getenv("R2_BUCKET","home-credit-risk-data")
+          client=boto3.client("s3",endpoint_url=os.environ["R2_ENDPOINT_URL"],region_name="auto")
+          objects={
+            "phase1_data_quality_report.json":"phase1-audit/latest/phase1_data_quality_report.json",
+            "phase1_table_summary.csv":"phase1-audit/latest/phase1_table_summary.csv",
+            "phase1_column_profile.csv":"phase1-audit/latest/phase1_column_profile.csv",
+            "phase1_duplicate_audit.csv":"phase1-audit/latest/phase1_duplicate_audit.csv",
+            "phase1_sentinel_audit.csv":"phase1-audit/latest/phase1_sentinel_audit.csv",
+            "phase1_domain_checks.csv":"phase1-audit/latest/phase1_domain_checks.csv",
+            "phase1_foreign_key_audit.csv":"phase1-audit/latest/phase1_foreign_key_audit.csv",
+            "phase1_integrity.csv":"phase1-audit/latest/phase1_integrity.csv",
+            "eda_report.json":"analysis/latest/eda_report.json",
+            "missingness.csv":"analysis/latest/missingness.csv",
+            "univariate_target_associations.csv":"analysis/latest/univariate_target_associations.csv",
+            "categorical_risk_profiles.json":"analysis/latest/categorical_risk_profiles.json",
+            "phase2f_finalisation_report.json":"phase2/finalisation/latest/phase2f_finalisation_report.json",
+          }
+          out=Path("artifacts/analytics")
+          for name,key in objects.items():
+            head=client.head_object(Bucket=bucket,Key=key)
+            path=out/name
+            client.download_file(bucket,key,str(path))
+            if path.stat().st_size!=int(head["ContentLength"]):
+              raise RuntimeError(f"Size verification failed: {key}")
+            if path.stat().st_size==0:
+              raise RuntimeError(f"Empty analytics artifact: {key}")
+            print(f"ANALYTICS_SNAPSHOT_OK {name} {path.stat().st_size}")
+          PY
+      - name: Validate snapshots
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("artifacts/analytics")
+          for name in ["phase1_data_quality_report.json","eda_report.json","categorical_risk_profiles.json","phase2f_finalisation_report.json"]:
+            data=json.loads((p/name).read_text())
+            if not isinstance(data,(dict,list)): raise RuntimeError(f"Unexpected JSON root: {name}")
+          print("ANALYTICS_SNAPSHOTS_VALIDATED")
+          PY
+      - name: Commit dashboard snapshots directly to main
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add artifacts/analytics
+          if git diff --cached --quiet; then
+            echo "Analytics snapshots are already current."
+          else
+            git commit -m "Publish SQL EDA and data quality dashboard snapshots"
+            git push origin HEAD:main
+          fi
