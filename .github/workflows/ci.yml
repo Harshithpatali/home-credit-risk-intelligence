@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - 'scripts/**'
+      - 'dashboard/**'
+      - 'requirements-streamlit.txt'
       - 'tests/**'
       - 'requirements.txt'
       - '.github/workflows/ci.yml'
