@@ -1,6 +1,10 @@
 name: Publish EDA and data-quality dashboard snapshots
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-analytics-snapshots.yml"
 permissions:
   contents: write
 concurrency:
