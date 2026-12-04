@@ -45,3 +45,17 @@ The manual workflow `.github/workflows/phase4-external-evaluation.yml` accepts o
 The workflow verifies target column, binary/mature labels, exact feature schema, applicant ID disjointness, and frozen scorer checksum. It does not train, recalibrate or adjust the threshold.
 
 No compatible new cohort is currently available in the project R2 bucket. The direct external evaluation must remain blocked until a licensed lender/Home Credit cohort with matching target semantics and feature lineage is provided. Do not relabel either competition's test set or substitute a different default/delinquency target.
+
+
+## 2026-12 evaluator hardening
+
+The feature-engineering report now explicitly records `point_in_time_status=not_proven` and `external_evaluation_eligible=false`. This is intentional: the existing aggregate builder has no independently verified per-record application-time cutoff. It must not be silently described as leakage-safe.
+
+The external evaluator now additionally requires:
+- A versioned evidence bundle in R2, with checksummed artifacts in four categories: source/licence, target definition and maturity, applicant independence, and feature lineage/point-in-time availability.
+- A named reviewer and explicit UTC review timestamp.
+- A SHA-256 fingerprint of the ordered frozen feature-name list.
+- An explicit passing point-in-time audit status.
+- Disjointness from both the original labelled training and unlabelled competition test applicant IDs.
+
+The evidence bundle checksums establish artifact integrity, not the truth of the claims inside those artifacts. Human review by a qualified data owner/reviewer remains necessary. The manual approval input is not treated as a substitute for evidence. No cohort has been approved, and the evaluator must remain unused until a genuine compatible cohort and passing point-in-time audit exist.
