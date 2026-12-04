@@ -31,10 +31,11 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: dashboard/requirements.txt
-      - name: Install dashboard dependencies
+      - name: Install dashboard and test dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r dashboard/requirements.txt boto3
+          python -m pip install pytest
       - name: Download and validate latest Phase 2F bundle
         run: |
           mkdir -p artifacts
@@ -42,7 +43,7 @@ jobs:
       - name: Run inference bundle tests
         run: |
           python -m compileall -q dashboard scripts
-          pytest -q tests/test_streamlit_bundle.py
+          python -m pytest -q tests/test_streamlit_bundle.py
       - name: Commit bundle and report directly to main
         run: |
           set -euo pipefail
