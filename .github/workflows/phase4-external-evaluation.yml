@@ -11,8 +11,12 @@ on:
         description: "Reviewed cohort manifest JSON object key in R2"
         required: true
         type: string
+      evidence_bundle_r2_key:
+        description: "Evidence bundle key; must match evidence_bundle_r2_key in the manifest"
+        required: true
+        type: string
       approve_external_evaluation:
-        description: "Confirm target definition, label maturity, license and feature lineage were reviewed"
+        description: "Confirm independent review of source/license, target/maturity, applicant independence and point-in-time lineage evidence"
         required: true
         default: false
         type: boolean
@@ -26,7 +30,7 @@ concurrency:
 
 jobs:
   external-evaluation:
-    if: ${{ inputs.approve_external_evaluation == true && inputs.cohort_r2_key != '' && inputs.cohort_manifest_r2_key != '' }}
+    if: ${{ inputs.approve_external_evaluation == true && inputs.cohort_r2_key != '' && inputs.cohort_manifest_r2_key != '' && inputs.evidence_bundle_r2_key != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -37,6 +41,7 @@ jobs:
       R2_BUCKET: home-credit-risk-data
       EXTERNAL_COHORT_R2_KEY: ${{ inputs.cohort_r2_key }}
       EXTERNAL_COHORT_MANIFEST_R2_KEY: ${{ inputs.cohort_manifest_r2_key }}
+      EXTERNAL_EVIDENCE_BUNDLE_R2_KEY: ${{ inputs.evidence_bundle_r2_key }}
       OMP_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
@@ -62,5 +67,17 @@ jobs:
         run: |
           python -m compileall -q scripts tests
           pytest -q
+      - name: Verify evidence bundle input matches reviewed manifest
+        run: |
+          python - <<'PY'
+          import json, os
+          import boto3
+          s3 = boto3.client("s3", endpoint_url=os.environ["R2_ENDPOINT_URL"], region_name="auto")
+          bucket = os.environ["R2_BUCKET"]
+          obj = s3.get_object(Bucket=bucket, Key=os.environ["EXTERNAL_COHORT_MANIFEST_R2_KEY"])
+          manifest = json.loads(obj["Body"].read())
+          if manifest.get("evidence_bundle_r2_key") != os.environ["EXTERNAL_EVIDENCE_BUNDLE_R2_KEY"]:
+              raise SystemExit("Evidence bundle key differs from the reviewed cohort manifest.")
+          PY
       - name: Evaluate frozen model and threshold without refitting
         run: python scripts/evaluate_frozen_external_cohort.py
