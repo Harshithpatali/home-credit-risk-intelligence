@@ -306,7 +306,7 @@ if "batch_results" in st.session_state:
  st.bar_chart(count_chart.rename("Applicants"))
  display_results=results.drop(columns=["_row_index"]).copy()
  display_results["Probability (TARGET=1)"]=display_results["Probability (TARGET=1)"].map(lambda v:f"{v:.2%}")
- display_results["Score confidence proxy (%)"]=display_results["Score confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
+ display_results["Confidence proxy (%)"]=display_results["Confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
  st.download_button("Download all prediction results",
                     display_results.to_csv(index=False),
                     "home_credit_batch_predictions.csv","text/csv",
@@ -322,7 +322,7 @@ if "batch_results" in st.session_state:
    else:
     table=subset.drop(columns=["_row_index"]).copy()
     table["Probability (TARGET=1)"]=table["Probability (TARGET=1)"].map(lambda v:f"{v:.2%}")
-    table["Score confidence proxy (%)"]=table["Score confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
+    table["Confidence proxy (%)"]=table["Confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
     event=st.dataframe(table,use_container_width=True,hide_index=True,
                        on_select="rerun",selection_mode="single-row",
                        key=f"batch_results_{run_id}_{category.lower()}")
@@ -338,9 +338,9 @@ if "batch_results" in st.session_state:
   st.subheader(f"Customer details: {row['Customer ID']}")
   m1,m2,m3,m4=st.columns(4)
   m1.metric("Probability (TARGET=1)",f"{row['Probability (TARGET=1)']:.2%}")
-  m2.metric("Predicted TARGET (0.5 reference)",str(int(row["Predicted TARGET"])))
+  m2.metric("Predicted TARGET (0.5 reference)",str(int(row["Predicted TARGET (0.5 reference)"])))
   m3.metric("Actual TARGET",str(row["Actual TARGET"]))
-  m4.metric("Score confidence proxy",f"{row['Score confidence proxy (%)']:.1f}%")
+  m4.metric("Score confidence proxy",f"{row['Confidence proxy (%)']:.1f}%")
   st.caption("The 0.5 class cut is a reporting reference only. The model bundle does not define an approved decision threshold.")
   st.markdown(f"**Full engineered feature vector ({prepared.shape[1]} features)**")
   feature_details=pd.DataFrame({
