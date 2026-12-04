@@ -12,6 +12,23 @@ A reproducible credit-risk modelling and decision-support research project built
 
 The Streamlit app is at `dashboard/app.py`. It loads a fitted preprocessing + LightGBM pipeline from `artifacts/model.joblib`, reads its ordered feature schema from `artifacts/model_manifest.json`, and caches the model in the Streamlit process. It does not call R2 or an external prediction API when a user submits a score.
 
+## Phase 2E — capacity and model investigation
+
+Phase 2E adds matched-fold development-only comparisons for the frozen `reg_lambda=10` LightGBM candidate, a regularized logistic-regression benchmark, feature-family ablations, a small set of application-level ratio interactions (only when source fields exist), top-capacity precision/recall/lift, and descriptive subgroup diagnostics.
+
+Capacity points are 1%, 2%, 5%, 10% and 20% of applicants ranked by score. These answer an operational question: how many observed positive cases would be captured if a review team could inspect only the highest-scored share? They do not define a lending cutoff.
+
+Feature-family ablations are heuristic: matched columns are listed in the report so reviewers can verify the family mapping before interpreting results. Ablation differences are predictive associations, not causal feature effects.
+
+The current Home Credit application feature table does not establish an application-time/outcome-maturity timeline in the pipeline contract. A true temporal validation therefore remains unavailable until a dated, point-in-time cohort with matured outcomes is supplied. The prior Phase 1 random holdout has already been inspected and must not be described as untouched.
+
+Phase 2E outputs are written to private R2:
+- `phase2/evaluation/latest/phase2e_report.json`
+- `phase2/evaluation/latest/capacity_metrics.parquet`
+- `phase2/evaluation/latest/segment_metrics.parquet`
+
+The evaluation workflow is manually runnable from GitHub Actions: **Home Credit — Phase 2E Capacity and Feature Evaluation**.
+
 ## Model-development evidence
 
 - Phase 2B compared controlled LightGBM configurations using matched stratified folds on the original development pool.
