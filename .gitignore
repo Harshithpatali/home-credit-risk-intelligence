@@ -15,3 +15,6 @@ venv/
 *.csv
 *.zip
 .DS_Store
+
+# Allow only reviewed inference bundle files in the dedicated artifacts directory
+!artifacts/*.joblib
