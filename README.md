@@ -26,7 +26,7 @@ Do not describe the candidate as production-approved. The dashboard must display
 
 1. Create a Streamlit app from this GitHub repository.
 2. Set **Main file path** to `dashboard/app.py`.
-3. Set **Python dependencies** to `requirements-streamlit.txt` if the deployment interface exposes a requirements-file setting. Otherwise use the repository's root `requirements.txt`.
+3. The app-specific dependencies are in `dashboard/requirements.txt` (beside the app entrypoint). If Streamlit Community Cloud uses the repository-root dependency file for your app, its root `requirements.txt` is also compatible.
 4. Deploy. Until the audited inference bundle is committed, the app displays a **Model bundle pending** message. This is intentional; the interface can be deployed while model validation finishes.
 5. After the final trusted bundle is committed, Streamlit loads it locally and supports single-applicant JSON scoring and CSV batch scoring (up to 5,000 rows per upload).
 
