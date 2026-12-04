@@ -6,8 +6,11 @@ on:
     branches: [main]
     paths:
       - "scripts/phase2_lightgbm_diagnostics.py"
-      - "scripts/phase2_notebook_feature_comparison.py"
+      - "scripts/phase2_lightgbm_tuning.py"
+      - "scripts/phase2_lightgbm_robustness.py"
       - "tests/test_phase2_lightgbm_diagnostics.py"
+      - "tests/test_phase2_lightgbm_tuning.py"
+      - "tests/test_phase2_lightgbm_robustness.py"
       - ".github/workflows/phase2-lightgbm.yml"
       - "requirements.txt"
 
@@ -58,5 +61,5 @@ jobs:
         run: python scripts/phase2_lightgbm_diagnostics.py
       - name: Phase 2B — controlled LightGBM tuning on matched folds
         run: python scripts/phase2_lightgbm_tuning.py
-      - name: Notebook application-feature comparison on identical folds
-        run: python scripts/phase2_notebook_feature_comparison.py
+      - name: Phase 2C — repeated-fold robustness and segment calibration audit
+        run: python scripts/phase2_lightgbm_robustness.py
