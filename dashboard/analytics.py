@@ -35,7 +35,7 @@ def load_analytics()->dict:
 
 def quality_summary(data:dict)->dict:
  tables=data["tables"]; columns=data["columns"]; duplicates=data["duplicates"]
- quality=data["quality"]; integrity=data["integrity"]
+ quality=data["quality"]
  total_rows=int(tables["rows"].sum()) if not tables.empty and "rows" in tables else 0
  total_columns=int(tables["columns"].sum()) if not tables.empty and "columns" in tables else 0
  exact_dupes=int(duplicates.loc[duplicates.get("duplicate_definition",pd.Series(dtype=str))=="exact full-row duplicates","duplicate_rows"].fillna(0).sum()) if not duplicates.empty else 0
