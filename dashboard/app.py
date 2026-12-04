@@ -294,7 +294,7 @@ if "batch_results" in st.session_state:
  st.markdown("### Customer prediction results")
  if st.session_state.get("batch_source_name") and "Customer ID" in results.columns and results["Customer ID"].astype(str).str.startswith("Row ").all():
   st.warning("This upload has no SK_ID_CURR column. Row labels are shown instead of real customer IDs.")
- if "TARGET" not in results.columns or results["Actual TARGET"].astype(str).eq("Not available").all():
+ if results["Actual TARGET"].astype(str).eq("Not available").all():
   st.info("Actual TARGET is unavailable for the Home Credit test split. Predicted TARGET is a model output, not an observed label.")
  st.caption("Risk groups are display-only probability bands: Low <20%, Medium 20%–<50%, High ≥50%. They are not approved lending or review thresholds.")
  st.caption("Score confidence proxy = max(probability, 1 − probability). This is a distance-from-50% score, not a statistical confidence interval or estimate of model uncertainty.")
@@ -359,7 +359,7 @@ if "batch_results" in st.session_state:
  if missing:
   st.warning(f"{len(missing)} expected model feature columns were missing and supplied as null. Predictions from incomplete feature uploads may be less informative.")
  st.info(DISCLAIMER)
-  except Exception as exc: st.error(f"Batch scoring failed: {exc}")
+
 with evidence_tab:
  st.subheader("Model validation evidence")
  st.write({"model_name":model_name,"model_version":model_version,"candidate":bundle.get("candidate"),
