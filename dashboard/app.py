@@ -1,6 +1,7 @@
 """Streamlit-only Home Credit inference dashboard using the Phase 2F bundle."""
 from __future__ import annotations
 import json
+import hashlib
 from pathlib import Path
 import sys
 import joblib
@@ -264,6 +265,7 @@ with batch_tab:
  st.download_button(f"Download customer ID + {len(feature_columns)}-feature CSV template",
                     csv_template,"home_credit_batch_template.csv","text/csv")
  upload=st.file_uploader("Upload feature-engineered applicant CSV",type=["csv"],key="batch_upload")
+ upload_digest=hashlib.sha256(upload.getvalue()).hexdigest() if upload is not None else None
  if upload is not None:
   try:
    data=pd.read_csv(upload)
@@ -283,10 +285,11 @@ with batch_tab:
     st.session_state["batch_missing_features"]=missing
     st.session_state["batch_selected_row"]=None
     st.session_state["batch_source_name"]=upload.name
+    st.session_state["batch_upload_digest"]=upload_digest
   except Exception as exc:
    st.error(f"Batch scoring failed: {exc}")
 
-if "batch_results" in st.session_state:
+if upload is not None and st.session_state.get("batch_upload_digest")==upload_digest and "batch_results" in st.session_state:
  results=st.session_state["batch_results"]
  prepared=st.session_state["batch_features"]
  missing=st.session_state.get("batch_missing_features",[])
