@@ -220,7 +220,7 @@ def test_frozen_development_ensemble_contains_three_repeats_of_three_fold_member
         return FitOnlyModel()
 
     ensemble = fit_development_ensemble(
-        x, y, factory, seeds=(101, 202, 303), inner_splits=3
+        x, y, factory, seeds=(20261210, 20261211, 20261212), inner_splits=3
     )
     assert [len(members) for members in ensemble] == [3, 3, 3]
     assert len(seeds_seen) == 9

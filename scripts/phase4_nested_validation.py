@@ -197,6 +197,17 @@ def risk_decile_bins(y, p, repeat):
     return pd.DataFrame(rows)
 
 
+ENSEMBLE_SEED_STRIDE = 100_000
+
+
+def ensemble_member_seed(ensemble_seed, ensemble_index, outer_fold, inner_fold):
+    """Derive collision-free member seeds; frozen scoring uses outer_fold=1."""
+    return int(
+        ensemble_seed + ensemble_index * ENSEMBLE_SEED_STRIDE
+        + outer_fold * 100 + inner_fold
+    )
+
+
 def fit_development_ensemble(
     x, y, model_factory, seeds=REPEAT_SEEDS, inner_splits=INNER_SPLITS
 ):
@@ -204,14 +215,15 @@ def fit_development_ensemble(
     x = x.reset_index(drop=True)
     y = pd.Series(np.asarray(y, dtype=np.int8)).reset_index(drop=True)
     ensembles = []
-    for seed in seeds:
+    for ensemble_index, seed in enumerate(seeds):
         splitter = StratifiedKFold(
             n_splits=inner_splits, shuffle=True, random_state=int(seed + 1001)
         )
         members = []
         for fold, (train_idx, _) in enumerate(splitter.split(x, y), start=1):
             model = model_factory(
-                x.iloc[train_idx].reset_index(drop=True), int(seed + 101 + fold)
+                x.iloc[train_idx].reset_index(drop=True),
+                ensemble_member_seed(seed, ensemble_index, 1, fold),
             )
             model.fit(x.iloc[train_idx], y.iloc[train_idx])
             members.append(model)
@@ -265,7 +277,12 @@ def nested_threshold_cv(
                 ):
                     model = model_factory(
                         x_train.iloc[inner_train],
-                        int(ensemble_seed + outer_fold * 100 + inner_fold),
+                        ensemble_member_seed(
+                            ensemble_seed,
+                            list(inner_ensemble_seeds).index(ensemble_seed),
+                            outer_fold,
+                            inner_fold,
+                        ),
                     )
                     model.fit(x_train.iloc[inner_train], y_train.iloc[inner_train])
                     inner_oof_seed[inner_valid] = model.predict_proba(
