@@ -21,3 +21,7 @@ venv/
 
 # Publish compact, reviewed analytics snapshots for the Streamlit dashboards
 !artifacts/analytics/*.csv
+# Keep the small, reviewed 30-row batch-scoring example in the repository
+data/
+!data/
+!data/home_credit_batch_scoring_30.csv
