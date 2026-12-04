@@ -1,0 +1,9 @@
+file,rows,columns,null_cells,exact_duplicate_rows,target_distribution
+POS_CASH_balance.csv,10001358,8,52158,0,
+application_test.csv,48744,121,1404419,0,
+application_train.csv,307511,122,9152465,0,"{""0"": 282686, ""1"": 24825}"
+bureau.csv,1716428,17,3939947,0,
+bureau_balance.csv,27299925,3,0,0,
+credit_card_balance.csv,3840312,23,5877356,0,
+installments_payments.csv,13605401,8,5810,0,
+previous_application.csv,1670214,37,11109336,0,

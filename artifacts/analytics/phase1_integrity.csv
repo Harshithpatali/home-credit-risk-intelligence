@@ -1,0 +1,12 @@
+file,object_key,size_bytes,size_match,sha256_match,check,overlapping_applicant_ids,passed
+HomeCredit_columns_description.csv,raw/HomeCredit_columns_description.csv,37383,true,true,,,
+POS_CASH_balance.csv,raw/POS_CASH_balance.csv,392703158,true,true,,,
+application_test.csv,raw/application_test.csv,26567651,true,true,,,
+application_train.csv,raw/application_train.csv,166133370,true,true,,,
+bureau.csv,raw/bureau.csv,170016717,true,true,,,
+bureau_balance.csv,raw/bureau_balance.csv,375592889,true,true,,,
+credit_card_balance.csv,raw/credit_card_balance.csv,424582605,true,true,,,
+installments_payments.csv,raw/installments_payments.csv,723118349,true,true,,,
+previous_application.csv,raw/previous_application.csv,404973293,true,true,,,
+sample_submission.csv,raw/sample_submission.csv,536202,true,true,,,
+,,,,,application_train_test_id_overlap,0,true

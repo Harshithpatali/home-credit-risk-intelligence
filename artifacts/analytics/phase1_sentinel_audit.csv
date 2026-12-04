@@ -1,0 +1,3 @@
+file,column,candidate_value,count,pct_of_rows,treatment
+application_test.csv,DAYS_EMPLOYED,365243,9274,19.025931,investigate semantics; do not replace automatically
+application_train.csv,DAYS_EMPLOYED,365243,55374,18.007161,investigate semantics; do not replace automatically

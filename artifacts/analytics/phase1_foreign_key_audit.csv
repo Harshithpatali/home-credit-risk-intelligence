@@ -1,0 +1,9 @@
+child_table,child_key,parent_table,parent_key,null_child_keys,orphan_rows
+bureau.csv,SK_ID_CURR,application_train.csv,SK_ID_CURR,0,0
+bureau.csv,SK_ID_CURR,application_test.csv,SK_ID_CURR,0,1465325
+bureau_balance.csv,SK_ID_BUREAU,bureau.csv,SK_ID_BUREAU,0,3120184
+previous_application.csv,SK_ID_CURR,application_train.csv,SK_ID_CURR,0,0
+previous_application.csv,SK_ID_CURR,application_test.csv,SK_ID_CURR,0,1413701
+POS_CASH_balance.csv,SK_ID_PREV,previous_application.csv,SK_ID_PREV,0,340561
+credit_card_balance.csv,SK_ID_PREV,previous_application.csv,SK_ID_PREV,0,1082816
+installments_payments.csv,SK_ID_PREV,previous_application.csv,SK_ID_PREV,0,1250826

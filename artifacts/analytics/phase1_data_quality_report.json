@@ -1,0 +1,463 @@
+{
+  "project": "Home Credit Risk Intelligence",
+  "phase": "1 - Full raw data quality audit",
+  "run_id": "20261204T165042Z",
+  "created_at_utc": "2026-12-04T16:50:42.137178+00:00",
+  "source_manifest": "s3://home-credit-risk-data/metadata/ingestion_manifest.json",
+  "source_integrity": [
+    {
+      "file": "HomeCredit_columns_description.csv",
+      "object_key": "raw/HomeCredit_columns_description.csv",
+      "size_bytes": 37383,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "POS_CASH_balance.csv",
+      "object_key": "raw/POS_CASH_balance.csv",
+      "size_bytes": 392703158,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "application_test.csv",
+      "object_key": "raw/application_test.csv",
+      "size_bytes": 26567651,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "application_train.csv",
+      "object_key": "raw/application_train.csv",
+      "size_bytes": 166133370,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "bureau.csv",
+      "object_key": "raw/bureau.csv",
+      "size_bytes": 170016717,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "bureau_balance.csv",
+      "object_key": "raw/bureau_balance.csv",
+      "size_bytes": 375592889,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "credit_card_balance.csv",
+      "object_key": "raw/credit_card_balance.csv",
+      "size_bytes": 424582605,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "installments_payments.csv",
+      "object_key": "raw/installments_payments.csv",
+      "size_bytes": 723118349,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "previous_application.csv",
+      "object_key": "raw/previous_application.csv",
+      "size_bytes": 404973293,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "file": "sample_submission.csv",
+      "object_key": "raw/sample_submission.csv",
+      "size_bytes": 536202,
+      "size_match": true,
+      "sha256_match": true
+    },
+    {
+      "check": "application_train_test_id_overlap",
+      "overlapping_applicant_ids": 0,
+      "passed": true
+    }
+  ],
+  "tables": [
+    {
+      "file": "POS_CASH_balance.csv",
+      "rows": 10001358,
+      "columns": 8,
+      "null_cells": 52158,
+      "exact_duplicate_rows": 0,
+      "target_distribution": null
+    },
+    {
+      "file": "application_test.csv",
+      "rows": 48744,
+      "columns": 121,
+      "null_cells": 1404419,
+      "exact_duplicate_rows": 0,
+      "target_distribution": null
+    },
+    {
+      "file": "application_train.csv",
+      "rows": 307511,
+      "columns": 122,
+      "null_cells": 9152465,
+      "exact_duplicate_rows": 0,
+      "target_distribution": "{\"0\": 282686, \"1\": 24825}"
+    },
+    {
+      "file": "bureau.csv",
+      "rows": 1716428,
+      "columns": 17,
+      "null_cells": 3939947,
+      "exact_duplicate_rows": 0,
+      "target_distribution": null
+    },
+    {
+      "file": "bureau_balance.csv",
+      "rows": 27299925,
+      "columns": 3,
+      "null_cells": 0,
+      "exact_duplicate_rows": 0,
+      "target_distribution": null
+    },
+    {
+      "file": "credit_card_balance.csv",
+      "rows": 3840312,
+      "columns": 23,
+      "null_cells": 5877356,
+      "exact_duplicate_rows": 0,
+      "target_distribution": null
+    },
+    {
+      "file": "installments_payments.csv",
+      "rows": 13605401,
+      "columns": 8,
+      "null_cells": 5810,
+      "exact_duplicate_rows": 0,
+      "target_distribution": null
+    },
+    {
+      "file": "previous_application.csv",
+      "rows": 1670214,
+      "columns": 37,
+      "null_cells": 11109336,
+      "exact_duplicate_rows": 0,
+      "target_distribution": null
+    }
+  ],
+  "duplicate_checks": [
+    {
+      "file": "POS_CASH_balance.csv",
+      "duplicate_definition": "exact full-row duplicates",
+      "key": null,
+      "duplicate_rows": 0,
+      "null_key_rows": null,
+      "distinct_key_count": null
+    },
+    {
+      "file": "application_test.csv",
+      "duplicate_definition": "exact full-row duplicates",
+      "key": null,
+      "duplicate_rows": 0,
+      "null_key_rows": null,
+      "distinct_key_count": null
+    },
+    {
+      "file": "application_test.csv",
+      "duplicate_definition": "duplicate primary-key rows",
+      "key": "SK_ID_CURR",
+      "duplicate_rows": 0,
+      "null_key_rows": 0,
+      "distinct_key_count": 48744
+    },
+    {
+      "file": "application_train.csv",
+      "duplicate_definition": "exact full-row duplicates",
+      "key": null,
+      "duplicate_rows": 0,
+      "null_key_rows": null,
+      "distinct_key_count": null
+    },
+    {
+      "file": "application_train.csv",
+      "duplicate_definition": "duplicate primary-key rows",
+      "key": "SK_ID_CURR",
+      "duplicate_rows": 0,
+      "null_key_rows": 0,
+      "distinct_key_count": 307511
+    },
+    {
+      "file": "bureau.csv",
+      "duplicate_definition": "exact full-row duplicates",
+      "key": null,
+      "duplicate_rows": 0,
+      "null_key_rows": null,
+      "distinct_key_count": null
+    },
+    {
+      "file": "bureau.csv",
+      "duplicate_definition": "duplicate primary-key rows",
+      "key": "SK_ID_BUREAU",
+      "duplicate_rows": 0,
+      "null_key_rows": 0,
+      "distinct_key_count": 1716428
+    },
+    {
+      "file": "bureau_balance.csv",
+      "duplicate_definition": "exact full-row duplicates",
+      "key": null,
+      "duplicate_rows": 0,
+      "null_key_rows": null,
+      "distinct_key_count": null
+    },
+    {
+      "file": "credit_card_balance.csv",
+      "duplicate_definition": "exact full-row duplicates",
+      "key": null,
+      "duplicate_rows": 0,
+      "null_key_rows": null,
+      "distinct_key_count": null
+    },
+    {
+      "file": "installments_payments.csv",
+      "duplicate_definition": "exact full-row duplicates",
+      "key": null,
+      "duplicate_rows": 0,
+      "null_key_rows": null,
+      "distinct_key_count": null
+    },
+    {
+      "file": "previous_application.csv",
+      "duplicate_definition": "exact full-row duplicates",
+      "key": null,
+      "duplicate_rows": 0,
+      "null_key_rows": null,
+      "distinct_key_count": null
+    },
+    {
+      "file": "previous_application.csv",
+      "duplicate_definition": "duplicate primary-key rows",
+      "key": "SK_ID_PREV",
+      "duplicate_rows": 0,
+      "null_key_rows": 0,
+      "distinct_key_count": 1670214
+    }
+  ],
+  "sentinel_candidates": [
+    {
+      "file": "application_test.csv",
+      "column": "DAYS_EMPLOYED",
+      "candidate_value": 365243,
+      "count": 9274,
+      "pct_of_rows": 19.025931,
+      "treatment": "investigate semantics; do not replace automatically"
+    },
+    {
+      "file": "application_train.csv",
+      "column": "DAYS_EMPLOYED",
+      "candidate_value": 365243,
+      "count": 55374,
+      "pct_of_rows": 18.007161,
+      "treatment": "investigate semantics; do not replace automatically"
+    }
+  ],
+  "domain_checks": [
+    {
+      "file": "application_test.csv",
+      "column": "CNT_CHILDREN",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_test.csv",
+      "column": "AMT_INCOME_TOTAL",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_test.csv",
+      "column": "AMT_CREDIT",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_test.csv",
+      "column": "AMT_ANNUITY",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_test.csv",
+      "column": "AMT_GOODS_PRICE",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_test.csv",
+      "column": "DAYS_BIRTH",
+      "rule": "within [None, 0]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_test.csv",
+      "column": "DAYS_EMPLOYED",
+      "rule": "within [None, 0]",
+      "violating_rows": 9274
+    },
+    {
+      "file": "application_test.csv",
+      "column": "DAYS_REGISTRATION",
+      "rule": "within [None, 0]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_test.csv",
+      "column": "DAYS_ID_PUBLISH",
+      "rule": "within [None, 0]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "TARGET",
+      "rule": "within [0, 1]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "CNT_CHILDREN",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "AMT_INCOME_TOTAL",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "AMT_CREDIT",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "AMT_ANNUITY",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "AMT_GOODS_PRICE",
+      "rule": "within [0, None]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "DAYS_BIRTH",
+      "rule": "within [None, 0]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "DAYS_EMPLOYED",
+      "rule": "within [None, 0]",
+      "violating_rows": 55374
+    },
+    {
+      "file": "application_train.csv",
+      "column": "DAYS_REGISTRATION",
+      "rule": "within [None, 0]",
+      "violating_rows": 0
+    },
+    {
+      "file": "application_train.csv",
+      "column": "DAYS_ID_PUBLISH",
+      "rule": "within [None, 0]",
+      "violating_rows": 0
+    }
+  ],
+  "foreign_key_checks": [
+    {
+      "child_table": "bureau.csv",
+      "child_key": "SK_ID_CURR",
+      "parent_table": "application_train.csv",
+      "parent_key": "SK_ID_CURR",
+      "null_child_keys": 0,
+      "orphan_rows": 0
+    },
+    {
+      "child_table": "bureau.csv",
+      "child_key": "SK_ID_CURR",
+      "parent_table": "application_test.csv",
+      "parent_key": "SK_ID_CURR",
+      "null_child_keys": 0,
+      "orphan_rows": 1465325
+    },
+    {
+      "child_table": "bureau_balance.csv",
+      "child_key": "SK_ID_BUREAU",
+      "parent_table": "bureau.csv",
+      "parent_key": "SK_ID_BUREAU",
+      "null_child_keys": 0,
+      "orphan_rows": 3120184
+    },
+    {
+      "child_table": "previous_application.csv",
+      "child_key": "SK_ID_CURR",
+      "parent_table": "application_train.csv",
+      "parent_key": "SK_ID_CURR",
+      "null_child_keys": 0,
+      "orphan_rows": 0
+    },
+    {
+      "child_table": "previous_application.csv",
+      "child_key": "SK_ID_CURR",
+      "parent_table": "application_test.csv",
+      "parent_key": "SK_ID_CURR",
+      "null_child_keys": 0,
+      "orphan_rows": 1413701
+    },
+    {
+      "child_table": "POS_CASH_balance.csv",
+      "child_key": "SK_ID_PREV",
+      "parent_table": "previous_application.csv",
+      "parent_key": "SK_ID_PREV",
+      "null_child_keys": 0,
+      "orphan_rows": 340561
+    },
+    {
+      "child_table": "credit_card_balance.csv",
+      "child_key": "SK_ID_PREV",
+      "parent_table": "previous_application.csv",
+      "parent_key": "SK_ID_PREV",
+      "null_child_keys": 0,
+      "orphan_rows": 1082816
+    },
+    {
+      "child_table": "installments_payments.csv",
+      "child_key": "SK_ID_PREV",
+      "parent_table": "previous_application.csv",
+      "parent_key": "SK_ID_PREV",
+      "null_child_keys": 0,
+      "orphan_rows": 1250826
+    }
+  ],
+  "application_train_test_id_overlap": 0,
+  "cleaning_policy": [
+    "No source rows or columns are modified by this audit.",
+    "Only exact duplicate records should be considered for removal after key and business-event review.",
+    "Repeated historical records are not duplicates merely because applicant or previous-loan IDs repeat.",
+    "Extreme financial values are flagged for investigation, not automatically clipped or removed.",
+    "DAYS_EMPLOYED=365243 is reported as a semantic sentinel candidate; no replacement is applied.",
+    "Missingness is quantified before selecting imputation or feature-exclusion policies.",
+    "Foreign-key orphan counts are evidence for investigation; do not silently drop rows."
+  ],
+  "limitations": [
+    "Approximate quantiles are used for scalable distribution profiling.",
+    "Domain rules are intentionally limited to well-understood fields; other columns require dictionary-led semantic review.",
+    "Raw source CSVs are downloaded only to ephemeral runner storage; reports are written to R2."
+  ]
+}

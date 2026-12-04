@@ -1,0 +1,209 @@
+{
+  "phase": "2F \u2014 repeated paired candidate comparison and frozen inference bundle",
+  "run_id": "20261204T150151Z",
+  "source_sha256": "f4fb5d0037c302d3337d723dbaca3fa950bbd794eb9d2ec7163626a7b916040d",
+  "development_rows": 246008,
+  "labelled_rows": 307511,
+  "phase1_holdout_excluded_from_selection": 61503,
+  "kaggle_test_used": false,
+  "ratio_features": [
+    "CREDIT_TO_INCOME",
+    "ANNUITY_TO_INCOME",
+    "CREDIT_TO_ANNUITY",
+    "GOODS_TO_CREDIT"
+  ],
+  "repeat_metrics": [
+    {
+      "candidate": "reg_lambda_10",
+      "repeat": 1,
+      "pr_auc": 0.27496829231852327,
+      "roc_auc": 0.7819977645755996,
+      "brier": 0.06621241217937297,
+      "log_loss": 0.23869563497406435
+    },
+    {
+      "candidate": "reg_lambda_10",
+      "repeat": 2,
+      "pr_auc": 0.2738789069783142,
+      "roc_auc": 0.7812811616953748,
+      "brier": 0.06628271245378461,
+      "log_loss": 0.23899070971975747
+    },
+    {
+      "candidate": "reg_lambda_10",
+      "repeat": 3,
+      "pr_auc": 0.2739091226826967,
+      "roc_auc": 0.7801115233184818,
+      "brier": 0.0663080016479418,
+      "log_loss": 0.239231677412892
+    },
+    {
+      "candidate": "reg_lambda_10",
+      "repeat": 4,
+      "pr_auc": 0.2737254520658495,
+      "roc_auc": 0.7805495515765318,
+      "brier": 0.0662745873157679,
+      "log_loss": 0.23908022828891293
+    },
+    {
+      "candidate": "reg_lambda_10",
+      "repeat": 5,
+      "pr_auc": 0.2740227772984266,
+      "roc_auc": 0.7810602993261228,
+      "brier": 0.06625382256876065,
+      "log_loss": 0.23894602095046608
+    },
+    {
+      "candidate": "ratio_enhanced",
+      "repeat": 1,
+      "pr_auc": 0.27776088217382583,
+      "roc_auc": 0.784720946941661,
+      "brier": 0.06606385747549709,
+      "log_loss": 0.23786212091038292
+    },
+    {
+      "candidate": "ratio_enhanced",
+      "repeat": 2,
+      "pr_auc": 0.27896944915084493,
+      "roc_auc": 0.7851007152210975,
+      "brier": 0.06603610856670789,
+      "log_loss": 0.237758243699543
+    },
+    {
+      "candidate": "ratio_enhanced",
+      "repeat": 3,
+      "pr_auc": 0.2764905999999941,
+      "roc_auc": 0.7827380710643713,
+      "brier": 0.06615400494270056,
+      "log_loss": 0.23842000901294974
+    },
+    {
+      "candidate": "ratio_enhanced",
+      "repeat": 4,
+      "pr_auc": 0.2771696436463777,
+      "roc_auc": 0.784067310695893,
+      "brier": 0.06608205428900683,
+      "log_loss": 0.23803068056269783
+    },
+    {
+      "candidate": "ratio_enhanced",
+      "repeat": 5,
+      "pr_auc": 0.2775114898962707,
+      "roc_auc": 0.7838163795221412,
+      "brier": 0.06606572568049539,
+      "log_loss": 0.23804265090542498
+    }
+  ],
+  "paired_deltas": [
+    {
+      "repeat": 1,
+      "pr_auc_delta": 0.002792589855302563,
+      "roc_auc_delta": 0.002723182366061394,
+      "brier_delta": -0.00014855470387588332,
+      "log_loss_delta": -0.0008335140636814287
+    },
+    {
+      "repeat": 2,
+      "pr_auc_delta": 0.005090542172530743,
+      "roc_auc_delta": 0.0038195535257227187,
+      "brier_delta": -0.00024660388707672953,
+      "log_loss_delta": -0.0012324660202144844
+    },
+    {
+      "repeat": 3,
+      "pr_auc_delta": 0.0025814773172974093,
+      "roc_auc_delta": 0.0026265477458895514,
+      "brier_delta": -0.00015399670524124387,
+      "log_loss_delta": -0.0008116683999422614
+    },
+    {
+      "repeat": 4,
+      "pr_auc_delta": 0.003444191580528222,
+      "roc_auc_delta": 0.0035177591193611413,
+      "brier_delta": -0.00019253302676106032,
+      "log_loss_delta": -0.0010495477262150998
+    },
+    {
+      "repeat": 5,
+      "pr_auc_delta": 0.0034887125978441125,
+      "roc_auc_delta": 0.0027560801960184733,
+      "brier_delta": -0.0001880968882652656,
+      "log_loss_delta": -0.0009033700450410964
+    }
+  ],
+  "pr_auc_delta_95pct_ci": {
+    "mean": 0.00347950270470061,
+    "lower": 0.0022573812783778374,
+    "upper": 0.004701624131023383,
+    "confidence": 0.95,
+    "method": "two-sided Student-t interval across five repeat-level paired deltas",
+    "n_repeats": 5
+  },
+  "mean_brier_delta": -0.00018595704224403652,
+  "mean_log_loss_delta": -0.0009661132510188741,
+  "positive_pr_auc_repeats": 5,
+  "candidate_decision": {
+    "selected": "ratio_enhanced",
+    "ratio_candidate_passed": true,
+    "rules": {
+      "pr_auc_ci_lower_above_zero": true,
+      "positive_repeats_at_least_4_of_5": true,
+      "brier_delta_within_tolerance": true,
+      "log_loss_delta_within_tolerance": true
+    }
+  },
+  "calibration": {
+    "metrics": {
+      "raw": {
+        "pr_auc": 0.2830417067970363,
+        "roc_auc": 0.7876000498902402,
+        "brier": 0.0658001897367187,
+        "log_loss": 0.23682018231801857
+      },
+      "sigmoid": {
+        "pr_auc": 0.28302031297898783,
+        "roc_auc": 0.7875898515050637,
+        "brier": 0.0658039006604712,
+        "log_loss": 0.23678880987358641
+      },
+      "isotonic": {
+        "pr_auc": 0.27983679331570477,
+        "roc_auc": 0.786913564018829,
+        "brier": 0.06582090207870046,
+        "log_loss": 0.2369526124129426
+      }
+    },
+    "intercept_slope": {
+      "raw": {
+        "intercept": 0.07150579091285415,
+        "slope": 1.025693215700934
+      },
+      "sigmoid": {
+        "intercept": -0.0001230514101778546,
+        "slope": 0.9999636939405392
+      },
+      "isotonic": {
+        "intercept": -0.016639190867278254,
+        "slope": 0.9917068033486542
+      }
+    },
+    "selected_method": "sigmoid",
+    "sigmoid_selected": true,
+    "crossfit_folds": 5
+  },
+  "bundle": {
+    "file": "home_credit_inference_bundle.joblib",
+    "bytes": 1052656,
+    "sha256": "bf4b6d0fd07ea6842f6e8b0c350fa43ec5f1181a680f44b878e91e46ef640c39",
+    "feature_count": 460,
+    "schema_match": true,
+    "smoke_test_rows": 5,
+    "status": "portfolio_demo_not_approved_for_lending"
+  },
+  "limitations": [
+    "Repeated CV and calibration are development-pool evidence, not independent external validation.",
+    "The prior Phase 1 holdout is included only in the final refit after candidate selection; it is not a final untouched test.",
+    "The deployable sigmoid calibrator is fitted on mean repeated OOF predictions; its application to the final refit model is an approximation requiring monitoring.",
+    "No decision threshold, credit policy, or lending approval is defined."
+  ]
+}

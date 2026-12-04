@@ -1,0 +1,13 @@
+file,duplicate_definition,key,duplicate_rows,null_key_rows,distinct_key_count
+POS_CASH_balance.csv,exact full-row duplicates,,0,,
+application_test.csv,exact full-row duplicates,,0,,
+application_test.csv,duplicate primary-key rows,SK_ID_CURR,0,0,48744
+application_train.csv,exact full-row duplicates,,0,,
+application_train.csv,duplicate primary-key rows,SK_ID_CURR,0,0,307511
+bureau.csv,exact full-row duplicates,,0,,
+bureau.csv,duplicate primary-key rows,SK_ID_BUREAU,0,0,1716428
+bureau_balance.csv,exact full-row duplicates,,0,,
+credit_card_balance.csv,exact full-row duplicates,,0,,
+installments_payments.csv,exact full-row duplicates,,0,,
+previous_application.csv,exact full-row duplicates,,0,,
+previous_application.csv,duplicate primary-key rows,SK_ID_PREV,0,0,1670214

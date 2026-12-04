@@ -1,0 +1,20 @@
+file,column,rule,violating_rows
+application_test.csv,CNT_CHILDREN,"within [0, None]",0
+application_test.csv,AMT_INCOME_TOTAL,"within [0, None]",0
+application_test.csv,AMT_CREDIT,"within [0, None]",0
+application_test.csv,AMT_ANNUITY,"within [0, None]",0
+application_test.csv,AMT_GOODS_PRICE,"within [0, None]",0
+application_test.csv,DAYS_BIRTH,"within [None, 0]",0
+application_test.csv,DAYS_EMPLOYED,"within [None, 0]",9274
+application_test.csv,DAYS_REGISTRATION,"within [None, 0]",0
+application_test.csv,DAYS_ID_PUBLISH,"within [None, 0]",0
+application_train.csv,TARGET,"within [0, 1]",0
+application_train.csv,CNT_CHILDREN,"within [0, None]",0
+application_train.csv,AMT_INCOME_TOTAL,"within [0, None]",0
+application_train.csv,AMT_CREDIT,"within [0, None]",0
+application_train.csv,AMT_ANNUITY,"within [0, None]",0
+application_train.csv,AMT_GOODS_PRICE,"within [0, None]",0
+application_train.csv,DAYS_BIRTH,"within [None, 0]",0
+application_train.csv,DAYS_EMPLOYED,"within [None, 0]",55374
+application_train.csv,DAYS_REGISTRATION,"within [None, 0]",0
+application_train.csv,DAYS_ID_PUBLISH,"within [None, 0]",0
