@@ -139,7 +139,7 @@ def main():
                 "model_version":run_id,"target":"TARGET","positive_class":1,
                 "threshold":None,"status":"portfolio_demo_not_approved_for_lending",
                 "training_rows":int(len(yall)),"training_source_sha256":source_sha,
-                "selection_development_rows":int(len(y),"")}
+                "selection_development_rows":int(len(y))}
         bundle_path=root/"home_credit_inference_bundle.joblib"; joblib.dump(bundle,bundle_path,compress=3)
         loaded=joblib.load(bundle_path)
         if loaded["feature_columns"]!=final_x.columns.tolist(): raise RuntimeError("Feature schema round-trip failed")
