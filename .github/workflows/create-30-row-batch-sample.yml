@@ -113,16 +113,74 @@ jobs:
           print(f"NULL_CELLS={int(check.isna().sum().sum())}")
           print(f"FILE_BYTES={output.stat().st_size}")
           PY
+      - name: Score the 30 sample customers and create downloadable results CSV
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import joblib
+          import numpy as np
+          import pandas as pd
+
+          bundle = joblib.load("artifacts/home_credit_inference_bundle.joblib")
+          sample = pd.read_csv("data/home_credit_batch_scoring_30.csv")
+          feature_columns = [str(c) for c in bundle["feature_columns"]]
+          if len(feature_columns) != 460:
+              raise RuntimeError(f"Expected 460 model features, found {len(feature_columns)}")
+          missing = [c for c in feature_columns if c not in sample.columns]
+          if missing:
+              raise RuntimeError(f"Sample is missing model features: {missing[:10]}")
+
+          frame = sample.reindex(columns=feature_columns).replace([np.inf, -np.inf], np.nan)
+          raw = np.asarray(bundle["model"].predict_proba(frame))[:, 1]
+          if bundle.get("calibration_method") == "sigmoid":
+              calibrator = bundle.get("calibrator")
+              if calibrator is None:
+                  raise RuntimeError("Sigmoid calibration is declared but calibrator is absent.")
+              clipped = np.clip(raw, 1e-6, 1 - 1e-6)
+              logits = np.log(clipped / (1 - clipped)).reshape(-1, 1)
+              probabilities = np.asarray(calibrator.predict_proba(logits))[:, 1]
+          else:
+              probabilities = raw
+
+          if len(probabilities) != len(sample) or not np.isfinite(probabilities).all():
+              raise RuntimeError("Model returned invalid prediction probabilities.")
+          if ((probabilities < 0) | (probabilities > 1)).any():
+              raise RuntimeError("Model probabilities must be between 0 and 1.")
+
+          confidence = np.maximum(probabilities, 1 - probabilities) * 100
+          risk_group = np.select(
+              [probabilities < 0.20, probabilities < 0.50],
+              ["Low", "Medium"],
+              default="High",
+          )
+          output = pd.DataFrame({
+              "Customer ID": sample["SK_ID_CURR"].to_numpy(),
+              "Predicted probability": probabilities,
+              "Confidence proxy (%)": confidence,
+              "Risk category": risk_group,
+          })
+          path = Path("data/home_credit_batch_predictions_30.csv")
+          output.to_csv(path, index=False)
+          check = pd.read_csv(path)
+          if check.shape != (30, 4):
+              raise RuntimeError(f"Unexpected prediction CSV shape: {check.shape}")
+          if not np.allclose(check["Predicted probability"], probabilities):
+              raise RuntimeError("Prediction CSV probability round-trip failed.")
+          print(f"PREDICTION_SAMPLE_READY rows={len(check)} columns={len(check.columns)}")
+          print(f"MEAN_PREDICTED_PROBABILITY={check['Predicted probability'].mean():.6f}")
+          print(f"RISK_GROUP_COUNTS={check['Risk category'].value_counts().to_dict()}")
+          PY
       - name: Commit the sample to main
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/home_credit_batch_scoring_30.csv
+          git add data/home_credit_batch_scoring_30.csv data/home_credit_batch_predictions_30.csv
           if git diff --cached --quiet; then
-            echo "The 30-row sample is already current."
+            echo "The 30-row sample and prediction export are already current."
           else
-            git commit -m "Add 30-row Home Credit batch scoring sample with customer IDs"
+            git commit -m "Add 30-row Home Credit sample and prediction export"
             git fetch origin main
             git rebase origin/main
             git push origin HEAD:main
