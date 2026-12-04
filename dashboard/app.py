@@ -2,12 +2,20 @@
 from __future__ import annotations
 import json
 from pathlib import Path
+import sys
 import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
 
+# Streamlit Cloud runs this file with dashboard/ as the script directory.
+# Add the repository root so the dashboard package can be imported reliably.
 ROOT=Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0,str(ROOT))
+
+st.set_page_config(page_title="Home Credit | Risk Intelligence",page_icon="📊",layout="wide")
+
 ARTIFACT_DIR=ROOT/"artifacts"
 BUNDLE_PATH=ARTIFACT_DIR/"home_credit_inference_bundle.joblib"
 REPORT_PATH=ARTIFACT_DIR/"phase2f_finalisation_report.json"
@@ -155,7 +163,6 @@ RATIO_FORMULAS={
  "CREDIT_TO_ANNUITY":("AMT_CREDIT","AMT_ANNUITY"),
  "GOODS_TO_CREDIT":("AMT_GOODS_PRICE","AMT_CREDIT"),
 }
-st.set_page_config(page_title="Home Credit | Risk Intelligence",page_icon="📊",layout="wide")
 st.markdown("""
 <style>
 .stApp {background:linear-gradient(135deg,#0b1220 0%,#101a2b 55%,#111827 100%);color:#e5edf7;}
