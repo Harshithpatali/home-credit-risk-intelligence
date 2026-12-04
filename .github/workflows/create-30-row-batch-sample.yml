@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -86,23 +87,29 @@ jobs:
           if missing:
               raise RuntimeError(f"R2 test features do not match model schema; missing {len(missing)} columns: {missing[:12]}")
 
-          # Reorder and retain only model inputs. TARGET and SK_ID_CURR are
-          # intentionally excluded because neither is an inference feature.
+          if "SK_ID_CURR" not in source.columns:
+              raise RuntimeError("Feature-engineered test table is missing SK_ID_CURR; refusing to invent customer IDs.")
+
+          # Preserve the real applicant identifier as metadata, outside the 460
+          # model features. TARGET is absent from the Kaggle test split.
           model_frame = source.reindex(columns=feature_columns)
           model_frame = model_frame.replace([np.inf, -np.inf], np.nan)
-          sample = model_frame.sample(n=30, random_state=20261204).reset_index(drop=True)
-          if list(sample.columns) != feature_columns or sample.shape != (30, 460):
+          selected_indices = source.sample(n=30, random_state=20261204).index
+          sample = model_frame.loc[selected_indices].reset_index(drop=True)
+          sample.insert(0, "SK_ID_CURR", source.loc[selected_indices, "SK_ID_CURR"].to_numpy())
+          expected_columns = ["SK_ID_CURR", *feature_columns]
+          if list(sample.columns) != expected_columns or sample.shape != (30, 461):
               raise RuntimeError(f"Unexpected sample shape/schema: {sample.shape}")
-          if "TARGET" in sample.columns or "SK_ID_CURR" in sample.columns:
-              raise RuntimeError("Sample must contain only the 460 model input features.")
+          if "TARGET" in sample.columns:
+              raise RuntimeError("Test sample must not contain an unavailable TARGET label.")
 
           output = Path("data/home_credit_batch_scoring_30.csv")
           output.parent.mkdir(parents=True, exist_ok=True)
           sample.to_csv(output, index=False)
           check = pd.read_csv(output)
-          if check.shape != (30, 460) or list(check.columns) != feature_columns:
+          if check.shape != (30, 461) or list(check.columns) != expected_columns:
               raise RuntimeError(f"CSV round-trip validation failed: {check.shape}")
-          print(f"SAMPLE_READY path={output} rows={check.shape[0]} features={check.shape[1]}")
+          print(f"SAMPLE_READY path={output} rows={check.shape[0]} identifiers=1 features={check.shape[1]-1}")
           print(f"NULL_CELLS={int(check.isna().sum().sum())}")
           print(f"FILE_BYTES={output.stat().st_size}")
           PY
@@ -115,6 +122,8 @@ jobs:
           if git diff --cached --quiet; then
             echo "The 30-row sample is already current."
           else
-            git commit -m "Add 30-row Home Credit batch scoring sample"
+            git commit -m "Add 30-row Home Credit batch scoring sample with customer IDs"
+            git fetch origin main
+            git rebase origin/main
             git push origin HEAD:main
           fi
