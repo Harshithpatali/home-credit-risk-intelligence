@@ -234,10 +234,13 @@ def predict_development_ensemble(models, frame):
 def nested_threshold_cv(
     x, y, model_factory, outer_seeds=REPEAT_SEEDS,
     outer_splits=OUTER_SPLITS, inner_splits=INNER_SPLITS,
+    inner_ensemble_seeds=REPEAT_SEEDS,
 ):
-    """Fit calibrator/threshold in each outer training fold; evaluate only on outer fold."""
+    """Evaluate each outer fold with the same repeated-CV ensemble size as the frozen scorer."""
     x = x.reset_index(drop=True)
     y = pd.Series(np.asarray(y, dtype=np.int8)).reset_index(drop=True)
+    if not inner_ensemble_seeds:
+        raise ValueError("At least one inner ensemble seed is required.")
     repeats, fold_rows, threshold_rows = [], [], []
     for repeat, seed in enumerate(outer_seeds, start=1):
         outer = StratifiedKFold(n_splits=outer_splits, shuffle=True, random_state=seed)
@@ -249,20 +252,37 @@ def nested_threshold_cv(
             x_train = x.iloc[outer_train].reset_index(drop=True)
             y_train = y.iloc[outer_train].reset_index(drop=True)
             x_valid = x.iloc[outer_valid]
-            inner = StratifiedKFold(n_splits=inner_splits, shuffle=True,
-                                    random_state=seed + 1000 + outer_fold)
-            inner_oof = np.full(len(y_train), np.nan, dtype=float)
+            inner_oof_by_seed = []
             valid_scores = []
-            for inner_fold, (inner_train, inner_valid) in enumerate(inner.split(x_train, y_train), start=1):
-                model = model_factory(x_train.iloc[inner_train], seed + outer_fold * 100 + inner_fold)
-                model.fit(x_train.iloc[inner_train], y_train.iloc[inner_train])
-                inner_oof[inner_valid] = model.predict_proba(x_train.iloc[inner_valid])[:, 1]
-                valid_scores.append(model.predict_proba(x_valid)[:, 1])
-            if not np.isfinite(inner_oof).all():
-                raise RuntimeError("Inner OOF probabilities are incomplete.")
+            for ensemble_seed in inner_ensemble_seeds:
+                inner = StratifiedKFold(
+                    n_splits=inner_splits, shuffle=True,
+                    random_state=int(ensemble_seed + 1000 + outer_fold),
+                )
+                inner_oof_seed = np.full(len(y_train), np.nan, dtype=float)
+                for inner_fold, (inner_train, inner_valid) in enumerate(
+                    inner.split(x_train, y_train), start=1
+                ):
+                    model = model_factory(
+                        x_train.iloc[inner_train],
+                        int(ensemble_seed + outer_fold * 100 + inner_fold),
+                    )
+                    model.fit(x_train.iloc[inner_train], y_train.iloc[inner_train])
+                    inner_oof_seed[inner_valid] = model.predict_proba(
+                        x_train.iloc[inner_valid]
+                    )[:, 1]
+                    valid_scores.append(model.predict_proba(x_valid)[:, 1])
+                if not np.isfinite(inner_oof_seed).all():
+                    raise RuntimeError("Inner OOF probabilities are incomplete.")
+                inner_oof_by_seed.append(inner_oof_seed)
+            if not inner_oof_by_seed or not np.isfinite(np.vstack(inner_oof_by_seed)).all():
+                raise RuntimeError("Repeated inner OOF probabilities are incomplete.")
+            # Each applicant contributes one held-out prediction per inner-CV seed.
+            inner_oof = np.mean(np.vstack(inner_oof_by_seed), axis=0)
             calibrator = fit_platt(y_train.to_numpy(), inner_oof)
             inner_calibrated = apply_platt(inner_oof, calibrator)
             threshold, train_f1 = best_f1_threshold(y_train.to_numpy(), inner_calibrated)
+            # Outer validation uses every fitted member: repeats x inner folds.
             outer_raw = np.mean(np.vstack(valid_scores), axis=0)
             outer_calibrated = apply_platt(outer_raw, calibrator)
             raw_oof[outer_valid] = outer_raw
@@ -273,6 +293,7 @@ def nested_threshold_cv(
                 "repeat": repeat, "outer_fold": outer_fold,
                 "outer_train_n": int(len(outer_train)), "inner_oof_n": int(len(y_train)),
                 "outer_validation_n": int(len(outer_valid)),
+                "outer_validation_ensemble_member_count": int(len(valid_scores)),
                 "inner_threshold_train_f1": float(train_f1),
                 "calibration_intercept": calibrator["intercept"],
                 "calibration_slope": calibrator["slope"],
@@ -544,6 +565,11 @@ def main():
                 if hasattr(member, "feature_names_in_") and list(map(str, member.feature_names_in_)) != feature_names:
                     raise ValueError("Frozen ensemble member feature schema mismatch.")
         ensemble_count = int(sum(len(group) for group in frozen_models))
+        expected_ensemble_count = len(REPEAT_SEEDS) * INNER_SPLITS
+        if ensemble_count != expected_ensemble_count:
+            raise RuntimeError(
+                f"Frozen ensemble has {ensemble_count} members; expected {expected_ensemble_count}."
+            )
         model_path = root / "development_refit_lightgbm_ensemble.joblib"
         joblib.dump(frozen_models, model_path, compress=3)
         model_sha = sha256_file(model_path)
@@ -567,7 +593,7 @@ def main():
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
             "selected_phase2_configuration": SELECTED_CONFIG,
             "development_refit_model_file": model_path.name,
-            "scoring_architecture": "Development-only 3x3 ensemble; average member positive-class probabilities, then apply frozen Platt calibration and threshold.",
+            "scoring_architecture": "Development-only repeated 3-fold ensemble (3 repeat seeds x 3 inner folds = 9 members); average member positive-class probabilities, then apply frozen Platt calibration and threshold.",
             "ensemble_model_count": ensemble_count,
             "ensemble_seeds": list(map(int, REPEAT_SEEDS)),
             "ensemble_inner_splits": int(INNER_SPLITS),
@@ -598,13 +624,15 @@ def main():
             "run_id": run_id,
             "protocol": {
                 "outer_cv": f"{len(REPEAT_SEEDS)} repeats of {OUTER_SPLITS}-fold stratified CV",
-                "inner_cv": f"{INNER_SPLITS}-fold stratified CV inside each outer training fold",
+                "inner_cv": f"{len(REPEAT_SEEDS)} repeats of {INNER_SPLITS}-fold stratified CV inside each outer training fold; one held-out score per applicant per repeat is averaged for calibration and threshold fitting",
+                "outer_validation_ensemble_member_count": int(len(REPEAT_SEEDS) * INNER_SPLITS),
+                "outer_validation_probability_aggregation": "arithmetic mean across every inner-fold model from every inner-CV repeat",
                 "calibrator_and_threshold_fit_only_on_outer_training_inner_oof": True,
                 "outer_validation_labels_used_for_threshold_selection": False,
                 "phase1_holdout_rows_excluded": int(len(old_holdout_idx)),
                 "phase2_configuration_frozen": True,
                 "frozen_model_refit_on_development_rows_only": True,
-                "frozen_scoring_architecture_matches_nested_validation": True,
+                "frozen_scoring_architecture_matches_nested_validation": bool(ensemble_count == len(REPEAT_SEEDS) * INNER_SPLITS),
                 "frozen_ensemble_model_count": ensemble_count,
                 "previously_evaluated_holdout_used_for_model_fit": False,
                 "hyperparameter_search": False,
@@ -666,7 +694,7 @@ def main():
             },
             "limitations": [
                 "The shallow_trees configuration was selected on this same development pool in Phase 2; nested CV improves threshold/calibration evaluation but does not undo prior configuration-selection optimism.",
-                "The frozen ensemble uses development-only partitions and the same 3x3 model count, member seed scheme and probability aggregation as nested validation; the previously evaluated 20% holdout is excluded from every fit.",
+                "Each outer-validation prediction averages 3 inner-CV repeats x 3 folds (9 model probabilities), matching the frozen nine-member scorer count and probability aggregation. For inner calibration/threshold fitting, each applicant contributes one held-out probability per repeat; the previously evaluated 20% holdout is excluded from every fit.",
                 "The original Phase 1 20% holdout was previously evaluated and is excluded; it is not a fresh independent test.",
                 "Subgroup differences are descriptive, not a legal fair-lending determination.",
                 "The diagnostic threshold is not a cost-optimal or approved lending policy.",

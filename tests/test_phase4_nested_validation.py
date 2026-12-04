@@ -97,7 +97,9 @@ def test_nested_threshold_cv_evaluates_outer_folds_with_inner_only_thresholds():
     # Keep both classes plentiful in the small nested-CV fixture.
     y[:30] = np.tile([0, 1], 15)
     frame = pd.DataFrame({"x1": x1, "x2": x2})
+    factory_seeds = []
     def factory(train_frame, seed):
+        factory_seeds.append(seed)
         return LogisticRegression(max_iter=200, random_state=seed)
 
     repeats, folds, thresholds = nested_threshold_cv(
@@ -108,6 +110,9 @@ def test_nested_threshold_cv_evaluates_outer_folds_with_inner_only_thresholds():
     assert np.isfinite(repeats[0]["calibrated_oof"]).all()
     assert len(folds) == 3
     assert len(thresholds) == 3
+    assert len(factory_seeds) == 3 * 3 * 3
+    assert len(set(factory_seeds)) == 3 * 3 * 3
+    assert folds["outer_validation_ensemble_member_count"].eq(9).all()
     assert (folds["outer_validation_n"] > 0).all()
     assert (thresholds["threshold"].between(0, 1)).all()
 
@@ -196,6 +201,30 @@ def test_frozen_development_ensemble_averages_member_probabilities():
     ]
     scores = predict_development_ensemble(ensemble, frame)
     assert scores == pytest.approx([0.4, 0.4, 0.4])
+
+
+def test_frozen_development_ensemble_contains_three_repeats_of_three_fold_members():
+    from scripts.phase4_nested_validation import fit_development_ensemble
+
+    class FitOnlyModel:
+        def fit(self, frame, target):
+            self.n_rows = len(frame)
+            return self
+
+    x = pd.DataFrame({"x": np.arange(90)})
+    y = pd.Series(np.tile([0, 1], 45), dtype="int8")
+    seeds_seen = []
+
+    def factory(train_frame, seed):
+        seeds_seen.append(seed)
+        return FitOnlyModel()
+
+    ensemble = fit_development_ensemble(
+        x, y, factory, seeds=(101, 202, 303), inner_splits=3
+    )
+    assert [len(members) for members in ensemble] == [3, 3, 3]
+    assert len(seeds_seen) == 9
+    assert len(set(seeds_seen)) == 9
 
 
 def test_frozen_development_ensemble_rejects_empty_members():
