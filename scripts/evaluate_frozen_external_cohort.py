@@ -33,7 +33,6 @@ def feature_schema_sha256(feature_names):
 
 def verify_evidence_bundle(s3, key, bucket, expected_categories):
     """Download and checksum every evidence artifact; reject incomplete bundles."""
-    import io
     import urllib.request
 
     obj = s3.get_object(Bucket=bucket, Key=key)
@@ -45,7 +44,8 @@ def verify_evidence_bundle(s3, key, bucket, expected_categories):
         category = item.get("category")
         uri = item.get("uri")
         digest = item.get("sha256")
-        if category not in expected_categories or not uri or not digest or len(digest) != 64:
+        if (category not in expected_categories or not uri or not digest or len(digest) != 64
+                or any(ch not in "0123456789abcdef" for ch in digest.lower())):
             raise ValueError("Evidence bundle contains an invalid artifact entry.")
         if category in seen:
             raise ValueError(f"Duplicate evidence category: {category}")
