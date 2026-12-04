@@ -56,5 +56,7 @@ jobs:
           pytest -q
       - name: Phase 2 — OOF diagnostics, native TreeSHAP and controlled LightGBM optimization
         run: python scripts/phase2_lightgbm_diagnostics.py
+      - name: Phase 2B — controlled LightGBM tuning on matched folds
+        run: python scripts/phase2_lightgbm_tuning.py
       - name: Notebook application-feature comparison on identical folds
         run: python scripts/phase2_notebook_feature_comparison.py
