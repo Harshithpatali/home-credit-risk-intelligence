@@ -24,6 +24,7 @@ DISCLAIMER=("Portfolio research demonstration only. Scores are not lending decis
 
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
+from dashboard.batch_scoring import build_batch_results
 
 analytics = load_analytics()
 eda_data = analytics["eda"]
@@ -258,25 +259,106 @@ with single_tab:
   except Exception as exc: st.error(f"Could not score this applicant: {exc}")
 with batch_tab:
  st.subheader("Batch scoring")
- st.caption(f"Upload the feature-engineered Home Credit test file converted to CSV. This model expects {len(feature_columns)} engineered columns; raw application_test.csv and the EDA/quality report CSVs are not compatible.")
- csv_template=pd.DataFrame(columns=feature_columns).to_csv(index=False)
- st.download_button(f"Download {len(feature_columns)}-column CSV template",
+ st.caption(f"Upload a feature-engineered applicant CSV. The model expects {len(feature_columns)} input features. Include SK_ID_CURR to identify each customer; TARGET is optional and is only shown as an actual label when present.")
+ csv_template=pd.DataFrame(columns=["SK_ID_CURR",*feature_columns]).to_csv(index=False)
+ st.download_button(f"Download customer ID + {len(feature_columns)}-feature CSV template",
                     csv_template,"home_credit_batch_template.csv","text/csv")
- upload=st.file_uploader("Upload feature-engineered applicant CSV",type=["csv"])
+ upload=st.file_uploader("Upload feature-engineered applicant CSV",type=["csv"],key="batch_upload")
  if upload is not None:
   try:
    data=pd.read_csv(upload)
    st.write(f"{len(data):,} applicants × {len(data.columns):,} uploaded columns")
-   if len(data)==0: st.error("The uploaded file is empty.")
-   elif len(data)>5000: st.error("For this free-tier demo, upload at most 5,000 rows.")
-   elif st.button("Score uploaded applicants"):
+   if len(data)==0:
+    st.error("The uploaded file is empty.")
+   elif len(data)>5000:
+    st.error("For this free-tier demo, upload at most 5,000 rows.")
+   elif st.button("Score uploaded applicants",type="primary",key="run_batch_scoring"):
     frame,missing=prepare_features(data,bundle)
-    scored=data.copy()
-    scored["estimated_probability"]=predict_probabilities(bundle,frame)
-    st.dataframe(scored.head(1000),use_container_width=True)
-    st.download_button("Download scored CSV",scored.to_csv(index=False),"home_credit_risk_scores.csv","text/csv")
-    if missing: st.warning(f"{len(missing)} model columns were absent and supplied as null.")
-    st.info(DISCLAIMER)
+    probabilities=predict_probabilities(bundle,frame)
+    results=build_batch_results(data,probabilities)
+    run_id=int(st.session_state.get("batch_run_id",0))+1
+    st.session_state["batch_run_id"]=run_id
+    st.session_state["batch_results"]=results
+    st.session_state["batch_features"]=frame
+    st.session_state["batch_missing_features"]=missing
+    st.session_state["batch_selected_row"]=None
+    st.session_state["batch_source_name"]=upload.name
+  except Exception as exc:
+   st.error(f"Batch scoring failed: {exc}")
+
+if "batch_results" in st.session_state:
+ results=st.session_state["batch_results"]
+ prepared=st.session_state["batch_features"]
+ missing=st.session_state.get("batch_missing_features",[])
+ run_id=int(st.session_state.get("batch_run_id",0))
+ st.markdown("### Customer prediction results")
+ if st.session_state.get("batch_source_name") and "Customer ID" in results.columns and results["Customer ID"].astype(str).str.startswith("Row ").all():
+  st.warning("This upload has no SK_ID_CURR column. Row labels are shown instead of real customer IDs.")
+ if "TARGET" not in results.columns or results["Actual TARGET"].astype(str).eq("Not available").all():
+  st.info("Actual TARGET is unavailable for the Home Credit test split. Predicted TARGET is a model output, not an observed label.")
+ st.caption("Risk groups are display-only probability bands: Low <20%, Medium 20%–<50%, High ≥50%. They are not approved lending or review thresholds.")
+ st.caption("Score confidence proxy = max(probability, 1 − probability). This is a distance-from-50% score, not a statistical confidence interval or estimate of model uncertainty.")
+ top1,top2,top3=st.columns(3)
+ top1.metric("Applicants scored",f"{len(results):,}")
+ top2.metric("High probability group",f"{int((results['Risk category']=='High').sum()):,}")
+ top3.metric("Mean predicted probability",f"{results['Probability (TARGET=1)'].mean():.2%}")
+ count_chart=results["Risk category"].value_counts().reindex(["Low","Medium","High"],fill_value=0)
+ st.bar_chart(count_chart.rename("Applicants"))
+ display_results=results.drop(columns=["_row_index"]).copy()
+ display_results["Probability (TARGET=1)"]=display_results["Probability (TARGET=1)"].map(lambda v:f"{v:.2%}")
+ display_results["Score confidence proxy (%)"]=display_results["Score confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
+ st.download_button("Download all prediction results",
+                    display_results.to_csv(index=False),
+                    "home_credit_batch_predictions.csv","text/csv",
+                    key=f"download_batch_results_{run_id}")
+ category_tabs=st.tabs(["Low probability (<20%)","Medium probability (20–<50%)","High probability (≥50%)"])
+ selected_row=None
+ for category,tab in zip(["Low","Medium","High"],category_tabs):
+  with tab:
+   subset=results.loc[results["Risk category"]==category].copy()
+   st.write(f"{len(subset):,} customers")
+   if subset.empty:
+    st.info("No customers in this group.")
+   else:
+    table=subset.drop(columns=["_row_index"]).copy()
+    table["Probability (TARGET=1)"]=table["Probability (TARGET=1)"].map(lambda v:f"{v:.2%}")
+    table["Score confidence proxy (%)"]=table["Score confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
+    event=st.dataframe(table,use_container_width=True,hide_index=True,
+                       on_select="rerun",selection_mode="single-row",
+                       key=f"batch_results_{run_id}_{category.lower()}")
+    if event.selection.rows:
+     selected_row=int(subset.iloc[int(event.selection.rows[0])]["_row_index"])
+ if selected_row is not None:
+  st.session_state["batch_selected_row"]=selected_row
+ selected_row=st.session_state.get("batch_selected_row")
+ if selected_row is not None and 0<=int(selected_row)<len(results):
+  i=int(selected_row)
+  row=results.iloc[i]
+  st.divider()
+  st.subheader(f"Customer details: {row['Customer ID']}")
+  m1,m2,m3,m4=st.columns(4)
+  m1.metric("Probability (TARGET=1)",f"{row['Probability (TARGET=1)']:.2%}")
+  m2.metric("Predicted TARGET (0.5 reference)",str(int(row["Predicted TARGET"])))
+  m3.metric("Actual TARGET",str(row["Actual TARGET"]))
+  m4.metric("Score confidence proxy",f"{row['Score confidence proxy (%)']:.1f}%")
+  st.caption("The 0.5 class cut is a reporting reference only. The model bundle does not define an approved decision threshold.")
+  st.markdown(f"**Full engineered feature vector ({prepared.shape[1]} features)**")
+  feature_details=pd.DataFrame({
+      "Feature":prepared.columns.astype(str),
+      "Value":prepared.iloc[i].to_numpy()
+  })
+  search=st.text_input("Search this customer's features",key=f"feature_search_{run_id}_{i}")
+  if search.strip():
+   feature_details=feature_details[feature_details["Feature"].str.contains(search.strip(),case=False,regex=False)]
+  st.dataframe(feature_details,use_container_width=True,hide_index=True,height=520)
+  full_details=pd.DataFrame({"Feature":prepared.columns.astype(str),"Value":prepared.iloc[i].to_numpy()})
+  st.download_button("Download this customer's full feature profile",
+                     full_details.to_csv(index=False),
+                     f"customer_{row['Customer ID']}_features.csv","text/csv",
+                     key=f"download_customer_features_{run_id}_{i}")
+ if missing:
+  st.warning(f"{len(missing)} expected model feature columns were missing and supplied as null. Predictions from incomplete feature uploads may be less informative.")
+ st.info(DISCLAIMER)
   except Exception as exc: st.error(f"Batch scoring failed: {exc}")
 with evidence_tab:
  st.subheader("Model validation evidence")
