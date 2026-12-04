@@ -476,7 +476,8 @@ def require_external_manifest(metadata):
         raise ValueError("A named reviewer is required.")
     if not str(metadata["reviewed_at_utc"]).endswith("Z"):
         raise ValueError("reviewed_at_utc must be an explicit UTC timestamp ending in Z.")
-    if len(str(metadata["feature_schema_sha256"])) != 64:
+    schema_digest = str(metadata["feature_schema_sha256"])
+    if len(schema_digest) != 64 or any(ch not in "0123456789abcdef" for ch in schema_digest.lower()):
         raise ValueError("feature_schema_sha256 must be a SHA-256 hex digest.")
 
 
