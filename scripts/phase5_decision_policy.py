@@ -281,7 +281,7 @@ def main():
         if phase4_report.get("policy_approved") is True:
             raise RuntimeError("Phase 4 unexpectedly marks the lending policy approved.")
 
-        frozen_threshold = float(phase4_report["frozen_threshold"])
+        frozen_threshold = float(phase4_report["frozen_calibration_and_threshold"]["threshold"])
         frozen_threshold_metrics = phase4_report.get(
             "frozen_calibration_and_threshold", {}
         ).get("development_oof_operating_metrics", {})
