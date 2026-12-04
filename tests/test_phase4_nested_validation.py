@@ -75,6 +75,13 @@ def test_external_manifest_requires_maturity_and_compatibility():
         "feature_pipeline_version": "same frozen pipeline",
         "independent_of_home_credit_train": True,
         "reviewed_for_target_compatibility": True,
+        # Evidence references are required even in unit fixtures. The evaluator
+        # separately verifies the bundle contents and artifact checksums.
+        "evidence_bundle_r2_key": "external/evidence/test-bundle.json",
+        "reviewer": "Test reviewer",
+        "reviewed_at_utc": "2026-12-04T00:00:00Z",
+        "feature_schema_sha256": "a" * 64,
+        "point_in_time_audit_status": "passed",
     }
     require_external_manifest(manifest)
     invalid = {**manifest, "target_maturity_confirmed": False}
