@@ -99,3 +99,9 @@ Each modelling run records its UTC run ID, data dimensions, feature counts, spli
 - SHAP local/global explanations with stability checks and clear non-causal language.
 - Authentication, rate limiting, structured request logging and PII controls for any public API.
 - Model monitoring, drift detection, retraining policy and artifact rollback.
+
+## Phase 5 — Decision-policy research
+
+The isolated branch `phase5/decision-policy-research` adds a capacity-constrained human-review sensitivity analysis using Phase 4 nested out-of-fold risk-decile and subgroup artifacts. It compares top-risk review queues at 10%, 20%, 30% and 50% capacity, separately by CV repeat. It does not retrain LightGBM, recalibrate, alter the frozen threshold, or approve a lending policy.
+
+See [Phase 5 decision-policy and external-validation protocol](docs/PHASE5_DECISION_POLICY_AND_EXTERNAL_VALIDATION.md). The Phase 4 external-evaluation gate remains blocked until a new labelled cohort satisfies target, maturity, feature-lineage and independence requirements.
