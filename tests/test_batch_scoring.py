@@ -15,9 +15,9 @@ def test_batch_results_include_id_predicted_label_and_confidence_proxy():
     result = build_batch_results(inputs, [0.10, 0.80])
     assert result["Customer ID"].tolist() == [1001, 1002]
     assert result["Actual TARGET"].tolist() == ["Not available", "Not available"]
-    assert result["Predicted TARGET"].tolist() == [0, 1]
+    assert result["Predicted TARGET (0.5 reference)"].tolist() == [0, 1]
     assert result["Risk category"].tolist() == ["Low", "High"]
-    assert result["Score confidence proxy (%)"].tolist() == pytest.approx([90.0, 80.0])
+    assert result["Confidence proxy (%)"].tolist() == pytest.approx([90.0, 80.0])
     assert result["_row_index"].tolist() == [0, 1]
 
 
