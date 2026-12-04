@@ -1,0 +1,66 @@
+name: Home Credit — Phase 5 Decision Policy Research
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase4_run_id:
+        description: "Exact completed Phase 4 run ID to analyze"
+        required: true
+        default: "20261204T022712Z"
+        type: string
+  push:
+    branches:
+      - main
+      - phase5/decision-policy-research
+    paths:
+      - "scripts/phase5_decision_policy.py"
+      - "tests/test_phase5_decision_policy.py"
+      - ".github/workflows/phase5-decision-policy.yml"
+      - "docs/PHASE5_DECISION_POLICY_AND_EXTERNAL_VALIDATION.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-credit-phase5-decision-policy
+  cancel-in-progress: false
+
+jobs:
+  decision-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET: home-credit-risk-data
+      PHASE4_RUN_ID: ${{ inputs.phase4_run_id || '20261204T022712Z' }}
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Validate private R2 credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT_URL; do
+            test -n "${!name:-}" || { echo "::error::Missing required secret for $name"; exit 1; }
+          done
+          test -n "$PHASE4_RUN_ID"
+      - name: Compile and run tests
+        run: |
+          python -m compileall -q scripts tests
+          pytest -q
+      - name: Build capacity trade-offs and subgroup watchlist from frozen Phase 4 artifacts
+        run: python scripts/phase5_decision_policy.py
