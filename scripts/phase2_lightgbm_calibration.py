@@ -92,27 +92,42 @@ def crossfit_calibrators(y, raw_probability, seed=SPLIT_SEED):
 
 
 def threshold_cost_curve(y, p, fn_to_fp_cost_ratio):
-    """Empirical cost-minimising threshold; sensitivity analysis, not unbiased evaluation."""
-    y = np.asarray(y, dtype=int)
+    """Vectorised empirical cost-minimising threshold; exploratory, not unbiased evaluation."""
+    y = np.asarray(y, dtype=np.int8)
     p = _clip(p)
-    thresholds = np.unique(np.concatenate(([0.0], p, [1.0 + EPS])))
-    best = None
-    for threshold in thresholds:
-        predicted_positive = p >= threshold
-        fp = int(np.sum(predicted_positive & (y == 0)))
-        fn = int(np.sum((~predicted_positive) & (y == 1)))
-        cost = float((fp + fn_to_fp_cost_ratio * fn) / len(y))
-        row = {
-            "fn_to_fp_cost_ratio": int(fn_to_fp_cost_ratio),
-            "threshold": float(threshold),
-            "false_positives": fp,
-            "false_negatives": fn,
-            "flag_rate": float(predicted_positive.mean()),
-            "empirical_cost_per_applicant_in_fp_cost_units": cost,
-        }
-        if best is None or row["empirical_cost_per_applicant_in_fp_cost_units"] < best["empirical_cost_per_applicant_in_fp_cost_units"]:
-            best = row
-    return best
+    if y.ndim != 1 or p.ndim != 1 or len(y) != len(p) or len(y) == 0:
+        raise ValueError("y and p must be non-empty one-dimensional arrays of equal length.")
+    if not np.isin(y, [0, 1]).all():
+        raise ValueError("y must contain only binary labels.")
+    if fn_to_fp_cost_ratio < 1:
+        raise ValueError("fn_to_fp_cost_ratio must be at least 1.")
+
+    # Sorting once makes all candidate-threshold confusion counts O(n log n)
+    # overall, rather than rescanning the full applicant array for every score.
+    sorted_p = np.sort(p)
+    thresholds = np.unique(np.concatenate(([0.0], sorted_p, [1.0 + EPS])))
+    first_positive = np.searchsorted(sorted_p, thresholds, side="left")
+    predicted_positive = len(y) - first_positive
+    total_positive = int(y.sum())
+
+    # For each threshold, count true positives among the predicted-positive tail.
+    order = np.argsort(p, kind="stable")
+    sorted_y = y[order]
+    suffix_tp = np.concatenate((np.cumsum(sorted_y[::-1], dtype=np.int64)[::-1], [0]))
+    tp = suffix_tp[first_positive]
+    fp = predicted_positive - tp
+    fn = total_positive - tp
+    costs = (fp + fn_to_fp_cost_ratio * fn) / len(y)
+    best_index = int(np.argmin(costs))
+
+    return {
+        "fn_to_fp_cost_ratio": int(fn_to_fp_cost_ratio),
+        "threshold": float(thresholds[best_index]),
+        "false_positives": int(fp[best_index]),
+        "false_negatives": int(fn[best_index]),
+        "flag_rate": float(predicted_positive[best_index] / len(y)),
+        "empirical_cost_per_applicant_in_fp_cost_units": float(costs[best_index]),
+    }
 
 
 def audit_candidate(y, raw_probability, repeat_probabilities):
