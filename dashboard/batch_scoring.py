@@ -58,9 +58,9 @@ def build_batch_results(
     return pd.DataFrame({
         "Customer ID": customer_ids,
         "Actual TARGET": actual_target,
-        "Predicted TARGET": predicted_target,
+        "Predicted TARGET (0.5 reference)": predicted_target,
         "Probability (TARGET=1)": values,
-        "Score confidence proxy (%)": confidence,
+        "Confidence proxy (%)": confidence,
         "Risk category": risk_categories(values, low_cutoff, high_cutoff),
         "_row_index": np.arange(len(inputs), dtype=int),
     })
