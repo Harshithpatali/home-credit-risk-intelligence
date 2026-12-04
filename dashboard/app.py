@@ -260,7 +260,7 @@ with single_tab:
   except Exception as exc: st.error(f"Could not score this applicant: {exc}")
 with batch_tab:
  st.subheader("Batch scoring")
- st.caption(f"Upload a feature-engineered applicant CSV. The model expects {len(feature_columns)} input features. Include SK_ID_CURR to identify each customer; TARGET is optional and is only shown as an actual label when present.")
+ st.caption(f"Upload a feature-engineered applicant CSV. The model expects {len(feature_columns)} input features. Include SK_ID_CURR to identify each customer. Results show predicted probabilities, not predicted class labels.")
  csv_template=pd.DataFrame(columns=["SK_ID_CURR",*feature_columns]).to_csv(index=False)
  st.download_button(f"Download customer ID + {len(feature_columns)}-feature CSV template",
                     csv_template,"home_credit_batch_template.csv","text/csv")
@@ -295,23 +295,22 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
  missing=st.session_state.get("batch_missing_features",[])
  run_id=int(st.session_state.get("batch_run_id",0))
  st.markdown("### Customer prediction results")
- if st.session_state.get("batch_source_name") and "Customer ID" in results.columns and results["Customer ID"].astype(str).str.startswith("Row ").all():
+ if st.session_state.get("batch_source_name") and results["Customer ID"].astype(str).str.startswith("Row ").all():
   st.warning("This upload has no SK_ID_CURR column. Row labels are shown instead of real customer IDs.")
- if results["Actual TARGET"].astype(str).eq("Not available").all():
-  st.info("Actual TARGET is unavailable for the Home Credit test split. Predicted TARGET is a model output, not an observed label.")
- st.caption("Risk groups are display-only probability bands: Low <20%, Medium 20%–<50%, High ≥50%. They are not approved lending or review thresholds.")
- st.caption("Score confidence proxy = max(probability, 1 − probability). This is a distance-from-50% score, not a statistical confidence interval or estimate of model uncertainty.")
+ st.caption("Predicted probability is the model's estimated probability of payment difficulties (TARGET=1). No 0/1 predicted class label is displayed.")
+ st.caption("Confidence proxy = max(p, 1 − p). It is a distance-from-50% score, not a statistical confidence interval or a measure of model uncertainty.")
+ st.caption("Display-only probability groups: Low <20%, Medium 20%–<50%, High ≥50%. These are not lending or eligibility decisions.")
  top1,top2,top3=st.columns(3)
  top1.metric("Applicants scored",f"{len(results):,}")
  top2.metric("High probability group",f"{int((results['Risk category']=='High').sum()):,}")
- top3.metric("Mean predicted probability",f"{results['Probability (TARGET=1)'].mean():.2%}")
+ top3.metric("Mean predicted probability",f"{results['Predicted probability'].mean():.2%}")
  count_chart=results["Risk category"].value_counts().reindex(["Low","Medium","High"],fill_value=0)
  st.bar_chart(count_chart.rename("Applicants"))
- display_results=results.drop(columns=["_row_index"]).copy()
- display_results["Probability (TARGET=1)"]=display_results["Probability (TARGET=1)"].map(lambda v:f"{v:.2%}")
- display_results["Confidence proxy (%)"]=display_results["Confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
- st.download_button("Download all prediction results",
-                    display_results.to_csv(index=False),
+
+ # Keep the downloadable CSV numeric so it can be reused for further analysis.
+ export_results=results.drop(columns=["_row_index"]).copy()
+ st.download_button("Download prediction results CSV",
+                    export_results.to_csv(index=False),
                     "home_credit_batch_predictions.csv","text/csv",
                     key=f"download_batch_results_{run_id}")
  category_tabs=st.tabs(["Low probability (<20%)","Medium probability (20–<50%)","High probability (≥50%)"])
@@ -324,7 +323,7 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
     st.info("No customers in this group.")
    else:
     table=subset.drop(columns=["_row_index"]).copy()
-    table["Probability (TARGET=1)"]=table["Probability (TARGET=1)"].map(lambda v:f"{v:.2%}")
+    table["Predicted probability"]=table["Predicted probability"].map(lambda v:f"{v:.2%}")
     table["Confidence proxy (%)"]=table["Confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
     event=st.dataframe(table,use_container_width=True,hide_index=True,
                        on_select="rerun",selection_mode="single-row",
@@ -339,16 +338,12 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
   row=results.iloc[i]
   st.divider()
   st.subheader(f"Customer details: {row['Customer ID']}")
-  m1,m2,m3,m4=st.columns(4)
-  m1.metric("Probability (TARGET=1)",f"{row['Probability (TARGET=1)']:.2%}")
-  m2.metric("Predicted TARGET (0.5 reference)",str(int(row["Predicted TARGET (0.5 reference)"])))
-  m3.metric("Actual TARGET",str(row["Actual TARGET"]))
-  m4.metric("Score confidence proxy",f"{row['Confidence proxy (%)']:.1f}%")
-  st.caption("The 0.5 class cut is a reporting reference only. The model bundle does not define an approved decision threshold.")
+  m1,m2,m3=st.columns(3)
+  m1.metric("Predicted probability",f"{row['Predicted probability']:.2%}")
+  m2.metric("Confidence proxy",f"{row['Confidence proxy (%)']:.1f}%")
+  m3.metric("Probability group",str(row["Risk category"]))
   st.markdown(f"**Full engineered feature vector ({prepared.shape[1]} features)**")
   st.caption("Values are the uploaded engineered inputs before the model pipeline's fitted imputation step. Missing values are shown as null; the model applies its trained preprocessing internally.")
-  if not str(row["Actual TARGET"]) == "Not available":
-   st.caption("Actual TARGET is displayed from the uploaded file. Predictions on model-training rows are in-sample and must not be treated as holdout validation.")
   feature_details=pd.DataFrame({
       "Feature":prepared.columns.astype(str),
       "Value":prepared.iloc[i].to_numpy()
