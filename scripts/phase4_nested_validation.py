@@ -447,22 +447,38 @@ def add_global_error_rate_ratios(subgroups, y, predictions):
 
 
 def require_external_manifest(metadata):
+    """Fail closed unless the cohort has a traceable, independently reviewed evidence bundle.
+
+    Boolean manifest flags are attestations, not proof. The evaluator additionally
+    verifies the referenced evidence bundle and every artifact checksum before scoring.
+    """
     required = (
         "source_name", "source_documentation_uri", "license_or_access_basis",
         "cohort_start_date", "cohort_end_date", "target_name", "target_definition",
         "target_observation_window", "target_maturity_confirmed",
         "features_available_at_application", "feature_pipeline_version",
         "independent_of_home_credit_train", "reviewed_for_target_compatibility",
+        "evidence_bundle_r2_key", "reviewer", "reviewed_at_utc",
+        "feature_schema_sha256", "point_in_time_audit_status",
     )
-    missing = [k for k in required if k not in metadata]
+    missing = [k for k in required if k not in metadata or metadata[k] in (None, "")]
     if missing:
-        raise ValueError(f"External cohort manifest missing fields: {missing}")
+        raise ValueError(f"External cohort manifest missing required evidence fields: {missing}")
     if metadata["target_name"] != "TARGET":
         raise ValueError("External cohort target column must be TARGET.")
     for flag in ("target_maturity_confirmed", "features_available_at_application",
                  "independent_of_home_credit_train", "reviewed_for_target_compatibility"):
         if metadata[flag] is not True:
             raise ValueError(f"External cohort manifest requires {flag}=true.")
+    if metadata["point_in_time_audit_status"] != "passed":
+        raise ValueError("Point-in-time lineage audit has not passed; refusing external evaluation.")
+    if not str(metadata["reviewer"]).strip():
+        raise ValueError("A named reviewer is required.")
+    if not str(metadata["reviewed_at_utc"]).endswith("Z"):
+        raise ValueError("reviewed_at_utc must be an explicit UTC timestamp ending in Z.")
+    schema_digest = str(metadata["feature_schema_sha256"])
+    if len(schema_digest) != 64 or any(ch not in "0123456789abcdef" for ch in schema_digest.lower()):
+        raise ValueError("feature_schema_sha256 must be a SHA-256 hex digest.")
 
 
 def upload(s3, local: Path, key: str, content_type=None):
