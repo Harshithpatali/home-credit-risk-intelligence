@@ -12,6 +12,22 @@ A reproducible credit-risk modelling and decision-support research project built
 
 The Streamlit app is at `dashboard/app.py`. It loads a fitted preprocessing + LightGBM pipeline from `artifacts/model.joblib`, reads its ordered feature schema from `artifacts/model_manifest.json`, and caches the model in the Streamlit process. It does not call R2 or an external prediction API when a user submits a score.
 
+## Analytics dashboards
+
+The Streamlit workbench includes three evidence-led analytics areas:
+
+- **SQL EDA Dashboard:** DuckDB-generated training/test row counts, target prevalence, feature missingness, numeric target-conditioned standardized mean differences, and categorical default-rate profiles.
+- **Python Data Cleaning & Quality:** raw-table row/column profiles, missingness and numeric distribution diagnostics, exact/key duplicate checks, sentinel candidates, domain-rule violations, foreign-key orphan counts, and source-integrity checks. The dashboard displays audit evidence and the reviewed cleaning policy; it does not silently mutate raw source records.
+- **Model Metrics & Graphs:** Phase 2F repeated-CV candidate metrics, paired metric deltas, the PR-AUC confidence interval, and cross-fitted raw/sigmoid/isotonic calibration comparisons.
+
+The dashboards read compact, reviewed snapshots under `artifacts/analytics/`. They do not download the full raw dataset into Streamlit. To refresh the evidence:
+
+1. Run **Phase 1 - Full Data Quality Audit**.
+2. Run **SQL EDA and Risk Profiling**.
+3. Run **Publish EDA and data-quality dashboard snapshots**.
+
+The SQL EDA workflow supports manual dispatch. Snapshot publishing verifies object sizes and validates JSON before committing the evidence to `main`. Model performance charts are based on the Phase 2F development-pool repeated-CV report; they are not independent external validation. Missing snapshots are reported as pending rather than replaced with fabricated values.
+
 ## Phase 2E — capacity and model investigation
 
 Phase 2E adds matched-fold development-only comparisons for the frozen `reg_lambda=10` LightGBM candidate, a regularized logistic-regression benchmark, feature-family ablations, a small set of application-level ratio interactions (only when source fields exist), top-capacity precision/recall/lift, and descriptive subgroup diagnostics.
