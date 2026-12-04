@@ -341,6 +341,13 @@ def main() -> None:
                 "train_test_feature_columns_match": True,
                 "target_present_only_in_train": True,
                 "customer_key": "SK_ID_CURR",
+                "point_in_time_status": "not_proven",
+                "point_in_time_blocker": (
+                    "The current source tables and aggregate implementation do not yet provide a "
+                    "verified per-record as-of join against each application's decision timestamp. "
+                    "Do not represent these aggregates as point-in-time safe or use them for external evaluation."
+                ),
+                "external_evaluation_eligible": False,
                 "feature_methodology": [
                     "Every one-to-many history table is aggregated to one row per SK_ID_CURR before joining.",
                     "Credit card, instalment and POS cash history are mapped through previous_application SK_ID_PREV.",
