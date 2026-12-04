@@ -163,7 +163,7 @@ def main():
           "limitations":["Repeated CV and calibration are development-pool evidence, not independent external validation.",
           "The prior Phase 1 holdout is included only in the final refit after candidate selection; it is not a final untouched test.",
           "The deployable sigmoid calibrator is fitted on mean repeated OOF predictions; its application to the final refit model is an approximation requiring monitoring.",
-          "No decision threshold, credit policy, or lending approval is defined."])
+          "No decision threshold, credit policy, or lending approval is defined."]}
         report_path=root/"phase2f_finalisation_report.json"; report_path.write_text(json.dumps(report,indent=2))
         prefix=f"phase2/finalisation/runs/{run_id}"
         for path in (report_path,bundle_path):
