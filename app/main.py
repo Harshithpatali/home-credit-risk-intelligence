@@ -18,7 +18,8 @@ MODEL_KEY = os.getenv("MODEL_R2_KEY", "models/latest/model.joblib")
 REPORT_KEY = os.getenv("MODEL_REPORT_R2_KEY", "models/latest/model_report.json")
 
 app = FastAPI(title="Home Credit Risk Intelligence API", version="1.0.0",
-              description="Predictive credit-default risk scoring demo; not a lending decision engine.")
+              description="Predictive credit-default risk scoring demo; not a lending decision engine.",
+              telemetry={"logs": False})
 _pipeline = None
 _report: dict[str, Any] = {}
 
