@@ -29,6 +29,33 @@ def find_identifier_derived_features(columns) -> list[str]:
     return [str(name) for name in columns if is_identifier_derived_feature(str(name))]
 
 
+def add_application_semantic_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """Apply documented application sentinel semantics without modifying source files.
+
+    DAYS_EMPLOYED=365243 is not a plausible elapsed duration. Preserve its
+    information in DAYS_EMPLOYED_ANOMALY and pass the derived DAYS_EMPLOYED
+    value as missing to the fitted model pipeline.
+    """
+    data = frame.copy()
+    if "DAYS_EMPLOYED" not in data.columns:
+        return data
+
+    employed = pd.to_numeric(data["DAYS_EMPLOYED"], errors="coerce")
+    sentinel = employed.eq(365243)
+    flag_name = "DAYS_EMPLOYED_ANOMALY"
+    if flag_name in data.columns:
+        supplied = pd.to_numeric(data[flag_name], errors="coerce")
+        inconsistent = supplied.notna() & supplied.ne(sentinel.astype("int8"))
+        if inconsistent.any():
+            rows = np.flatnonzero(inconsistent.to_numpy())[:10].tolist()
+            raise ValueError(
+                f"{flag_name} conflicts with DAYS_EMPLOYED=365243 sentinel rows: {rows}"
+            )
+    data[flag_name] = sentinel.astype("int8")
+    data["DAYS_EMPLOYED"] = employed.mask(sentinel)
+    return data
+
+
 def prepare_catboost_input(
     frame: pd.DataFrame, categorical_columns: list[str]
 ) -> pd.DataFrame:
@@ -98,6 +125,7 @@ def prepare_features(
 
     data = frame.copy().drop(columns=["SK_ID_CURR", "TARGET"], errors="ignore")
     data.columns = [str(column) for column in data.columns]
+    data = add_application_semantic_features(data)
     data = add_ratio_features(data, [str(name) for name in bundle.get("ratio_features", [])])
 
     unexpected = sorted(set(data.columns) - set(columns))
