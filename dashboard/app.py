@@ -147,6 +147,7 @@ with metrics_tab:
                     "Model":evidence.get("model_type","unknown"),
                     "Features":evidence.get("feature_count",0),
                     "Quality filter":evidence.get("feature_filter","baseline"),
+                    "Scorer eligible":bool(evidence.get("promotion_eligible",False)),
                     "PR-AUC":raw.get("pr_auc",{}).get("mean"),
                     "ROC-AUC":raw.get("roc_auc",{}).get("mean"),
                     "Brier":raw.get("brier",{}).get("mean"),
@@ -242,6 +243,11 @@ try:
   "lgbm_application_low_info_98_sensitivity",
  }.issubset(report.get("candidates",{})):
   raise ValueError("Scoring disabled: benchmark report lacks feature-quality sensitivity candidates.")
+ eligible_candidates=set(report.get("promotion_eligible_candidates",[]))
+ if bundle.get("candidate") not in eligible_candidates:
+  raise ValueError("Scoring disabled: active candidate is not in the predeclared promotion-eligible model set.")
+ if report.get("bundle",{}).get("candidate")!=bundle.get("candidate"):
+  raise ValueError("Scoring disabled: bundle candidate does not match its Phase 6 evidence report.")
 except Exception as exc:
  st.error(f"Model bundle could not be loaded: {type(exc).__name__}: {exc}")
  st.stop()
