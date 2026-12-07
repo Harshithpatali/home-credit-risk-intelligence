@@ -111,7 +111,7 @@ jobs:
               raise RuntimeError(f"Unexpected missing model columns: {missing[:12]}")
           probabilities = predict_probabilities(bundle, frame)
           results = build_batch_results(sample, probabilities)
-          output = export_batch_results(results)
+          output = export_batch_results(results, expected_rows=len(sample))
 
           if output.shape != (30, 4):
               raise RuntimeError(f"Unexpected prediction CSV shape: {output.shape}")
