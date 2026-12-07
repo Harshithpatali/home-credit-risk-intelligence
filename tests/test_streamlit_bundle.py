@@ -77,7 +77,7 @@ def write_bundle_and_report(tmp_path, bundle):
 def test_bundle_validation_accepts_clean_application_only_scorer(tmp_path):
     bundle_path, report_path = write_bundle_and_report(tmp_path, make_valid_bundle())
     result = validate_bundle(bundle_path, report_path)
-    assert result["feature_count"] == 8
+    assert result["feature_count"] == 10
     assert result["model_type"] == "lightgbm"
     assert result["point_in_time_status"] == "application_table_only_timing_not_independently_audited"
 
