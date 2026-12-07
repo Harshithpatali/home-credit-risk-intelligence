@@ -67,6 +67,17 @@ jobs:
           pytest -q
       - name: Run application-only LightGBM, CatBoost and feature-family benchmark
         run: python scripts/phase6_clean_application_benchmark.py
+      - name: Validate local application-only bundle and evidence before publishing
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from dashboard.bundle_utils import validate_bundle
+          result = validate_bundle(
+              Path("artifacts/home_credit_inference_bundle.joblib"),
+              Path("artifacts/phase6_clean_application_benchmark_report.json"),
+          )
+          print("PHASE6_RELEASE_GATE_OK", result)
+          PY
       - name: Verify Phase 6 R2 report
         run: |
           python - <<'PY'
