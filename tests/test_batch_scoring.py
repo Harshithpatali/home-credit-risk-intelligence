@@ -1,3 +1,5 @@
+from io import StringIO
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -90,6 +92,12 @@ def test_complete_export_contains_every_applicant_sorted_highest_first():
         sorted(probabilities, reverse=True)
     )
     assert "_row_index" not in exported.columns
+
+    # CSV round-trip must retain all rows and numeric probabilities.
+    round_trip = pd.read_csv(StringIO(exported.to_csv(index=False, float_format="%.10g")))
+    assert round_trip.shape == (30, 4)
+    assert round_trip["Customer ID"].tolist() == list(range(29, -1, -1))
+    assert round_trip["Predicted probability"].dtype.kind == "f"
 
 
 def test_build_batch_results_rejects_mismatched_rows_and_invalid_probabilities():
