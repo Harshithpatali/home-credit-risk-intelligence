@@ -41,8 +41,8 @@ jobs:
           from pathlib import Path
           import boto3
           import joblib
-          import numpy as np
           import pandas as pd
+          from dashboard.inference import prepare_features
 
           bucket = os.environ.get("R2_BUCKET", "home-credit-risk-data")
           key = "features/latest/features_test.parquet"
@@ -62,38 +62,14 @@ jobs:
           source = pd.read_parquet(local_parquet)
           if len(source) < 30:
               raise RuntimeError(f"Only {len(source)} rows are available; 30 are required.")
-
-          # Add the four features in exactly the same way as dashboard inference.
-          ratio_formulas = {
-              "CREDIT_TO_INCOME": ("AMT_CREDIT", "AMT_INCOME_TOTAL"),
-              "ANNUITY_TO_INCOME": ("AMT_ANNUITY", "AMT_INCOME_TOTAL"),
-              "CREDIT_TO_ANNUITY": ("AMT_CREDIT", "AMT_ANNUITY"),
-              "GOODS_TO_CREDIT": ("AMT_GOODS_PRICE", "AMT_CREDIT"),
-          }
-          for name in bundle.get("ratio_features", []):
-              if name not in feature_columns:
-                  raise RuntimeError(f"Bundle ratio feature is absent from the model schema: {name}")
-              if name not in source.columns:
-                  if name not in ratio_formulas:
-                      raise RuntimeError(f"No approved source formula is available for {name}")
-                  numerator, denominator = ratio_formulas[name]
-                  if numerator not in source.columns or denominator not in source.columns:
-                      raise RuntimeError(f"Cannot compute {name}; source columns are missing.")
-                  den = pd.to_numeric(source[denominator], errors="coerce").replace(0, np.nan)
-                  source[name] = pd.to_numeric(source[numerator], errors="coerce") / den
-                  source[name] = source[name].replace([np.inf, -np.inf], np.nan)
-
-          missing = [name for name in feature_columns if name not in source.columns]
-          if missing:
-              raise RuntimeError(f"R2 test features do not match model schema; missing {len(missing)} columns: {missing[:12]}")
-
           if "SK_ID_CURR" not in source.columns:
-              raise RuntimeError("Feature-engineered test table is missing SK_ID_CURR; refusing to invent customer IDs.")
+              raise RuntimeError("Feature-engineered test table is missing SK_ID_CURR.")
 
-          # Preserve the real applicant identifier as metadata, outside the 460
-          # model features. TARGET is absent from the Kaggle test split.
-          model_frame = source.reindex(columns=feature_columns)
-          model_frame = model_frame.replace([np.inf, -np.inf], np.nan)
+          # Reuse the exact feature preparation shared with Streamlit inference.
+          model_frame, missing = prepare_features(source, bundle)
+          if missing:
+              raise RuntimeError(f"Unexpected missing model columns: {missing[:12]}")
+
           selected_indices = source.sample(n=30, random_state=20261204).index
           sample = model_frame.loc[selected_indices].reset_index(drop=True)
           sample.insert(0, "SK_ID_CURR", source.loc[selected_indices, "SK_ID_CURR"].to_numpy())
@@ -102,6 +78,8 @@ jobs:
               raise RuntimeError(f"Unexpected sample shape/schema: {sample.shape}")
           if "TARGET" in sample.columns:
               raise RuntimeError("Test sample must not contain an unavailable TARGET label.")
+          if sample["SK_ID_CURR"].isna().any() or sample["SK_ID_CURR"].duplicated().any():
+              raise RuntimeError("Sample customer IDs are missing or duplicated.")
 
           output = Path("data/home_credit_batch_scoring_30.csv")
           output.parent.mkdir(parents=True, exist_ok=True)
@@ -117,59 +95,49 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          from pathlib import Path
           import joblib
           import numpy as np
           import pandas as pd
+          from dashboard.batch_scoring import build_batch_results, export_batch_results
+          from dashboard.inference import prepare_features, predict_probabilities
 
           bundle = joblib.load("artifacts/home_credit_inference_bundle.joblib")
           sample = pd.read_csv("data/home_credit_batch_scoring_30.csv")
-          feature_columns = [str(c) for c in bundle["feature_columns"]]
-          if len(feature_columns) != 460:
-              raise RuntimeError(f"Expected 460 model features, found {len(feature_columns)}")
-          missing = [c for c in feature_columns if c not in sample.columns]
+          frame, missing = prepare_features(sample, bundle)
           if missing:
-              raise RuntimeError(f"Sample is missing model features: {missing[:10]}")
+              raise RuntimeError(f"Unexpected missing model columns: {missing[:12]}")
+          probabilities = predict_probabilities(bundle, frame)
+          results = build_batch_results(sample, probabilities)
+          output = export_batch_results(results)
 
-          frame = sample.reindex(columns=feature_columns).replace([np.inf, -np.inf], np.nan)
-          raw = np.asarray(bundle["model"].predict_proba(frame))[:, 1]
-          if bundle.get("calibration_method") == "sigmoid":
-              calibrator = bundle.get("calibrator")
-              if calibrator is None:
-                  raise RuntimeError("Sigmoid calibration is declared but calibrator is absent.")
-              clipped = np.clip(raw, 1e-6, 1 - 1e-6)
-              logits = np.log(clipped / (1 - clipped)).reshape(-1, 1)
-              probabilities = np.asarray(calibrator.predict_proba(logits))[:, 1]
-          else:
-              probabilities = raw
+          if output.shape != (30, 4):
+              raise RuntimeError(f"Unexpected prediction CSV shape: {output.shape}")
+          if output["Customer ID"].nunique() != 30:
+              raise RuntimeError("Prediction output does not contain 30 distinct customers.")
+          if not np.allclose(
+              output["Predicted probability"].to_numpy(),
+              np.sort(probabilities)[::-1],
+              rtol=1e-9,
+              atol=1e-12,
+          ):
+              raise RuntimeError("Prediction output is not sorted or probabilities changed.")
 
-          if len(probabilities) != len(sample) or not np.isfinite(probabilities).all():
-              raise RuntimeError("Model returned invalid prediction probabilities.")
-          if ((probabilities < 0) | (probabilities > 1)).any():
-              raise RuntimeError("Model probabilities must be between 0 and 1.")
-
-          confidence = np.maximum(probabilities, 1 - probabilities) * 100
-          risk_group = np.select(
-              [probabilities < 0.20, probabilities < 0.50],
-              ["Low", "Medium"],
-              default="High",
-          )
-          output = pd.DataFrame({
-              "Customer ID": sample["SK_ID_CURR"].to_numpy(),
-              "Predicted probability": probabilities,
-              "Confidence proxy (%)": confidence,
-              "Risk category": risk_group,
-          })
-          path = Path("data/home_credit_batch_predictions_30.csv")
-          output.to_csv(path, index=False)
+          path = "data/home_credit_batch_predictions_30.csv"
+          output.to_csv(path, index=False, float_format="%.10g")
           check = pd.read_csv(path)
           if check.shape != (30, 4):
-              raise RuntimeError(f"Unexpected prediction CSV shape: {check.shape}")
-          if not np.allclose(check["Predicted probability"], probabilities):
-              raise RuntimeError("Prediction CSV probability round-trip failed.")
+              raise RuntimeError(f"Prediction CSV round-trip failed: {check.shape}")
+          if check["Customer ID"].nunique() != 30:
+              raise RuntimeError("Prediction CSV lost or duplicated applicant identifiers.")
+          if check["Absolute probability band"].isna().any():
+              raise RuntimeError("Absolute probability bands are missing.")
+          if check["Relative probability group"].isna().any():
+              raise RuntimeError("Relative probability groups are missing.")
           print(f"PREDICTION_SAMPLE_READY rows={len(check)} columns={len(check.columns)}")
           print(f"MEAN_PREDICTED_PROBABILITY={check['Predicted probability'].mean():.6f}")
-          print(f"RISK_GROUP_COUNTS={check['Risk category'].value_counts().to_dict()}")
+          print(f"MAX_PREDICTED_PROBABILITY={check['Predicted probability'].max():.6f}")
+          print(f"ABSOLUTE_BAND_COUNTS={check['Absolute probability band'].value_counts().to_dict()}")
+          print(f"RELATIVE_GROUP_COUNTS={check['Relative probability group'].value_counts().to_dict()}")
           PY
       - name: Commit the sample to main
         run: |
