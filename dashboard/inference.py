@@ -1,6 +1,7 @@
 """Shared, schema-safe inference preparation for the Home Credit model."""
 from __future__ import annotations
 
+import re
 import numpy as np
 import pandas as pd
 
@@ -10,6 +11,44 @@ RATIO_FORMULAS = {
     "CREDIT_TO_ANNUITY": ("AMT_CREDIT", "AMT_ANNUITY"),
     "GOODS_TO_CREDIT": ("AMT_GOODS_PRICE", "AMT_CREDIT"),
 }
+
+
+def is_identifier_derived_feature(name: str) -> bool:
+    """Reject ID keys, DuckDB collision suffixes and ID-key aggregates."""
+    value = str(name).strip().upper()
+    canonical = re.sub(r"_\d+$", "", value)
+    if canonical in {"SK_ID", "SK_ID_CURR", "SK_ID_PREV", "SK_ID_BUREAU", "TARGET"}:
+        return True
+    return bool(re.search(
+        r"(?:^|_)SK_ID_(?:CURR|PREV|BUREAU)(?:_\d+)?_(?:MEAN|MIN|MAX|SUM|STD)$",
+        value,
+    ))
+
+
+def find_identifier_derived_features(columns) -> list[str]:
+    return [str(name) for name in columns if is_identifier_derived_feature(str(name))]
+
+
+def prepare_catboost_input(
+    frame: pd.DataFrame, categorical_columns: list[str]
+) -> pd.DataFrame:
+    """Apply the CatBoost categorical missing-value contract used during training."""
+    result = frame.copy()
+    unknown = sorted(set(categorical_columns) - set(result.columns))
+    if unknown:
+        raise ValueError(f"CatBoost categorical schema mismatch: {unknown[:10]}")
+    for column in result.columns:
+        if column in categorical_columns:
+            result[column] = (
+                result[column].astype("string").fillna("__MISSING__").astype(str)
+            )
+        elif pd.api.types.is_bool_dtype(result[column].dtype):
+            result[column] = result[column].astype("int8")
+        else:
+            result[column] = pd.to_numeric(result[column], errors="coerce").replace(
+                [np.inf, -np.inf], np.nan
+            )
+    return result
 
 
 def add_ratio_features(frame: pd.DataFrame, required_ratio_names: list[str]) -> pd.DataFrame:
@@ -50,6 +89,12 @@ def prepare_features(
     columns = [str(column) for column in bundle.get("feature_columns", [])]
     if not columns or len(columns) != len(set(columns)):
         raise ValueError("The model bundle has an empty or duplicated feature schema.")
+    contaminated = find_identifier_derived_features(columns)
+    if contaminated:
+        raise ValueError(
+            "The model bundle contains identifier-derived inputs and is blocked from scoring: "
+            f"{contaminated[:10]}. Rebuild from the corrected feature pipeline."
+        )
 
     data = frame.copy().drop(columns=["SK_ID_CURR", "TARGET"], errors="ignore")
     data.columns = [str(column) for column in data.columns]
@@ -88,7 +133,12 @@ def predict_probabilities(bundle: dict, frame: pd.DataFrame) -> np.ndarray:
     if model is None or not hasattr(model, "predict_proba"):
         raise ValueError("Inference bundle does not contain a probability-capable model.")
 
-    raw_matrix = np.asarray(model.predict_proba(frame), dtype=float)
+    model_frame = frame
+    if bundle.get("model_type") == "catboost":
+        model_frame = prepare_catboost_input(
+            frame, [str(column) for column in bundle.get("categorical_columns", [])]
+        )
+    raw_matrix = np.asarray(model.predict_proba(model_frame), dtype=float)
     if raw_matrix.ndim != 2 or raw_matrix.shape[0] != len(frame) or raw_matrix.shape[1] != 2:
         raise ValueError("Model predict_proba returned an unexpected shape.")
 
