@@ -106,8 +106,8 @@ def test_complete_export_rejects_a_filtered_probability_group():
     results = build_batch_results(inputs, probabilities)
     low_only = results.loc[results["Absolute probability band"] == "Low"].copy()
 
-    with pytest.raises(ValueError, match="filtered or incomplete batch"):
-        export_batch_results(low_only)
+    with pytest.raises(ValueError, match="of 30 applicants"):
+        export_batch_results(low_only, expected_rows=len(inputs))
 
 
 def test_complete_export_rejects_non_contiguous_source_row_references():
@@ -116,7 +116,7 @@ def test_complete_export_rejects_non_contiguous_source_row_references():
     incomplete = results.drop(index=2)
 
     with pytest.raises(ValueError, match="filtered or incomplete batch"):
-        export_batch_results(incomplete)
+        export_batch_results(incomplete, expected_rows=len(inputs))
 
 
 def test_published_30_row_sample_has_complete_consistent_predictions():
