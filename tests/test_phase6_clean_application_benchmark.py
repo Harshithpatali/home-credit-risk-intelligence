@@ -45,7 +45,7 @@ def test_application_frame_rejects_id_columns_in_manifest_and_missing_fields():
     source = pd.DataFrame({"SK_ID_CURR": [1], "AMT_CREDIT": [100.0]})
     with pytest.raises(ValueError, match="Identifier-derived"):
         application_feature_frame(source, ["SK_ID_CURR"])
-    with pytest.raises(ValueError, match="missing 1 of 1"):
+    with pytest.raises(ValueError, match="missing 1 application features"):
         application_feature_frame(source, ["AMT_INCOME_TOTAL"])
 
 
