@@ -146,6 +146,7 @@ with metrics_tab:
                     "Candidate":candidate,
                     "Model":evidence.get("model_type","unknown"),
                     "Features":evidence.get("feature_count",0),
+                    "Quality filter":evidence.get("feature_filter","baseline"),
                     "PR-AUC":raw.get("pr_auc",{}).get("mean"),
                     "ROC-AUC":raw.get("roc_auc",{}).get("mean"),
                     "Brier":raw.get("brier",{}).get("mean"),
