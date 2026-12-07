@@ -63,6 +63,10 @@ def validate_bundle(bundle_path: Path, report_path: Path) -> dict:
     contaminated = [column for column in columns if _is_identifier_derived_feature(column)]
     if contaminated:
         raise ValueError(f"Identifier-derived features are forbidden in the scorer: {contaminated[:10]}")
+    if "DAYS_EMPLOYED_ANOMALY" not in columns:
+        raise ValueError(
+            "Application scorer is missing the documented DAYS_EMPLOYED_ANOMALY sentinel flag."
+        )
     if bundle["feature_scope"] != "application_only" or bundle["uses_historical_aggregates"] is not False:
         raise ValueError("Streamlit only accepts the application-only model bundle.")
     if bundle["model_type"] not in {"lightgbm", "catboost"}:
@@ -86,6 +90,23 @@ def validate_bundle(bundle_path: Path, report_path: Path) -> dict:
         raise ValueError("Bundle checksum does not match the Phase 6 report.")
     if report.get("promotion_decision") != "application_only_portfolio_bundle_published_not_approved_for_lending":
         raise ValueError("Phase 6 report does not declare the expected portfolio-only release state.")
+    sentinel_evidence = report.get("feature_integrity", {}).get("employment_sentinel", {})
+    if (
+        sentinel_evidence.get("value") != 365243
+        or sentinel_evidence.get("derived_flag") != "DAYS_EMPLOYED_ANOMALY"
+        or sentinel_evidence.get("raw_data_modified") is not False
+    ):
+        raise ValueError("Phase 6 report is missing the approved employment-sentinel evidence.")
+    quality_filters = report.get("protocol", {}).get("feature_quality_filters", {})
+    required_quality_policies = {"baseline", "missing_99_5", "low_info_98"}
+    if not required_quality_policies.issubset(quality_filters):
+        raise ValueError("Phase 6 report is missing fold-local feature-quality filter evidence.")
+    required_sensitivity_candidates = {
+        "lgbm_application_missing_99_5_sensitivity",
+        "lgbm_application_low_info_98_sensitivity",
+    }
+    if not required_sensitivity_candidates.issubset(report.get("candidates", {})):
+        raise ValueError("Phase 6 report is missing predeclared feature-quality sensitivity candidates.")
     return {
         "candidate": bundle["candidate"],
         "model_type": bundle["model_type"],
