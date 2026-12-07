@@ -35,7 +35,7 @@ jobs:
       - name: Install sample-generation dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pandas numpy pyarrow boto3 joblib scikit-learn lightgbm
+          python -m pip install pandas numpy pyarrow boto3 joblib scikit-learn lightgbm catboost==1.2.10
       - name: Download R2 test features and build exact model-schema sample
         run: |
           set -euo pipefail
@@ -59,8 +59,10 @@ jobs:
 
           bundle = joblib.load("artifacts/home_credit_inference_bundle.joblib")
           feature_columns = [str(c) for c in bundle["feature_columns"]]
-          if len(feature_columns) != 460 or len(set(feature_columns)) != 460:
-              raise RuntimeError(f"Expected 460 unique model features; bundle has {len(feature_columns)}.")
+          if not feature_columns or len(feature_columns) != len(set(feature_columns)):
+              raise RuntimeError(f"Model bundle has an invalid feature schema: {len(feature_columns)} columns.")
+          if bundle.get("feature_scope") != "application_only" or bundle.get("uses_historical_aggregates") is not False:
+              raise RuntimeError("Sample creation requires the clean application-only model bundle.")
 
           source = pd.read_parquet(local_parquet)
           if len(source) < 30:
@@ -68,16 +70,18 @@ jobs:
           if "SK_ID_CURR" not in source.columns:
               raise RuntimeError("Feature-engineered test table is missing SK_ID_CURR.")
 
-          # Reuse the exact feature preparation shared with Streamlit inference.
-          model_frame, missing = prepare_features(source, bundle)
+          # Use only the bundle's application-only features; historical aggregates are excluded.
+          selected_indices = source.sample(n=30, random_state=20261204).index
+          available_features = [c for c in feature_columns if c in source.columns]
+          sample_input = source.loc[selected_indices, available_features].copy()
+          sample_input.insert(0, "SK_ID_CURR", source.loc[selected_indices, "SK_ID_CURR"].to_numpy())
+          model_frame, missing = prepare_features(sample_input, bundle)
           if missing:
               raise RuntimeError(f"Unexpected missing model columns: {missing[:12]}")
-
-          selected_indices = source.sample(n=30, random_state=20261204).index
-          sample = model_frame.loc[selected_indices].reset_index(drop=True)
-          sample.insert(0, "SK_ID_CURR", source.loc[selected_indices, "SK_ID_CURR"].to_numpy())
+          sample = model_frame.reset_index(drop=True)
+          sample.insert(0, "SK_ID_CURR", sample_input["SK_ID_CURR"].to_numpy())
           expected_columns = ["SK_ID_CURR", *feature_columns]
-          if list(sample.columns) != expected_columns or sample.shape != (30, 461):
+          if list(sample.columns) != expected_columns or sample.shape != (30, len(expected_columns)):
               raise RuntimeError(f"Unexpected sample shape/schema: {sample.shape}")
           if "TARGET" in sample.columns:
               raise RuntimeError("Test sample must not contain an unavailable TARGET label.")
@@ -88,7 +92,7 @@ jobs:
           output.parent.mkdir(parents=True, exist_ok=True)
           sample.to_csv(output, index=False)
           check = pd.read_csv(output)
-          if check.shape != (30, 461) or list(check.columns) != expected_columns:
+          if check.shape != (30, len(expected_columns)) or list(check.columns) != expected_columns:
               raise RuntimeError(f"CSV round-trip validation failed: {check.shape}")
           print(f"SAMPLE_READY path={output} rows={check.shape[0]} identifiers=1 features={check.shape[1]-1}")
           print(f"NULL_CELLS={int(check.isna().sum().sum())}")
