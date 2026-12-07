@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,6 +25,12 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.model_selection import RepeatedStratifiedKFold, StratifiedKFold
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from dashboard.inference import add_application_semantic_features
 
 try:
     from . import phase2_lightgbm_diagnostics as phase2
@@ -101,6 +108,7 @@ def application_feature_frame(
             f"Feature table is missing {len(missing)} application features: {missing[:15]}"
         )
     frame = train.loc[:, application_columns].copy()
+    frame = add_application_semantic_features(frame)
     frame = add_application_ratios(frame)
     for column in frame.select_dtypes(include=["number"]).columns:
         frame[column] = pd.to_numeric(frame[column], errors="coerce").replace(
@@ -134,6 +142,41 @@ def make_feature_variants(frame: pd.DataFrame) -> dict[str, list[str]]:
         if len(selected) != len(set(selected)):
             raise ValueError(f"Feature ablation {name} contains duplicate columns.")
     return variants
+
+
+def select_feature_columns(
+    training_frame: pd.DataFrame, policy: str = "baseline"
+) -> list[str]:
+    """Fit quality filters on a training fold only, never on its validation fold."""
+    if policy not in {"baseline", "missing_99_5", "low_info_98"}:
+        raise ValueError(f"Unknown feature quality policy: {policy}")
+    if training_frame.empty:
+        raise ValueError("Feature-quality selection requires training rows.")
+
+    non_constant = [
+        column for column in training_frame.columns
+        if training_frame[column].nunique(dropna=False) > 1
+    ]
+    if policy == "baseline":
+        selected = non_constant
+    elif policy == "missing_99_5":
+        missing_rate = training_frame.isna().mean()
+        selected = [
+            column for column in non_constant
+            if float(missing_rate[column]) < 0.995
+        ]
+    else:
+        missing_rate = training_frame.isna().mean()
+        selected = [
+            column for column in non_constant
+            if not (
+                float(missing_rate[column]) >= 0.98
+                and int(training_frame[column].nunique(dropna=True)) <= 3
+            )
+        ]
+    if not selected:
+        raise ValueError(f"Feature-quality policy {policy} removed every feature.")
+    return selected
 
 
 def prepare_catboost_frame(frame: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
