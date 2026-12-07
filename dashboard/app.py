@@ -23,6 +23,7 @@ REPORT_PATH=ARTIFACT_DIR/"phase2f_finalisation_report.json"
 DISCLAIMER=("Portfolio research demonstration only. Historical aggregates are not yet proven point-in-time safe "
             "and evaluation is development-only. Scores are not lending decisions, credit advice, "
             "eligibility determinations, or regulatory adverse-action reasons.")
+APP_BUILD_ID="batch-export-integrity-2026-12-07-v2"
 
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
@@ -199,6 +200,7 @@ st.sidebar.write(f"**Version:** {model_version}")
 st.sidebar.write(f"**Features:** {len(feature_columns):,}")
 st.sidebar.write(f"**Calibration:** {calibration_method}")
 st.sidebar.caption("Loaded from this repository and cached in the Streamlit process.")
+st.sidebar.caption(f"Dashboard build: {APP_BUILD_ID}")
 single_tab,batch_tab,evidence_tab=st.tabs(["Single customer","Batch scoring","Model evidence"])
 with single_tab:
  st.subheader("Score one applicant")
@@ -308,6 +310,10 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
  # One table always contains the entire batch. This removes group-tab CSV exports
  # that previously made a partial group look like the complete prediction file.
  export_results=export_batch_results(results)
+ if len(export_results) != len(prepared) or len(export_results) != len(results):
+  st.error("Export integrity check failed: CSV row count does not match the applicants scored. Do not use this export.")
+  st.stop()
+ st.caption(f"Export integrity verified: {len(export_results):,} CSV rows for {len(prepared):,} applicants scored.")
  st.download_button(
   f"Download ALL {len(export_results):,} scored applicants (CSV)",
   export_results.to_csv(index=False,float_format="%.10g"),
