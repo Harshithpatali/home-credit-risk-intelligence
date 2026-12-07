@@ -1,0 +1,74 @@
+import duckdb
+
+from scripts.feature_engineering import (
+    is_identifier_column,
+    numeric_columns_to_aggregate,
+)
+
+
+def test_identifier_detection_catches_duckdb_numeric_collision_suffixes():
+    assert is_identifier_column("SK_ID_CURR")
+    assert is_identifier_column("SK_ID_CURR_1")
+    assert is_identifier_column("sk_id_bureau_2")
+    assert is_identifier_column("SK_ID_PREV_12")
+    assert is_identifier_column("SK_ID_1")
+
+
+def test_identifier_detection_does_not_remove_legitimate_application_fields():
+    assert not is_identifier_column("DAYS_ID_PUBLISH")
+    assert not is_identifier_column("DAYS_BIRTH")
+    assert not is_identifier_column("AMT_CREDIT")
+
+
+def test_numeric_aggregate_selector_excludes_only_identifier_keys():
+    schema = [
+        ("SK_ID_CURR", "BIGINT"),
+        ("SK_ID_CURR_1", "BIGINT"),
+        ("SK_ID_BUREAU_2", "BIGINT"),
+        ("DAYS_ID_PUBLISH", "BIGINT"),
+        ("AMT_CREDIT", "DOUBLE"),
+        ("NAME_CONTRACT_TYPE", "VARCHAR"),
+    ]
+    selected = numeric_columns_to_aggregate(schema)
+    assert selected == [
+        ("DAYS_ID_PUBLISH", "BIGINT"),
+        ("AMT_CREDIT", "DOUBLE"),
+    ]
+
+
+def test_customer_history_projection_keeps_one_applicant_key_and_no_duplicate_id():
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute("""
+            CREATE TABLE previous_application (
+                SK_ID_PREV BIGINT,
+                SK_ID_CURR BIGINT
+            )
+        """)
+        con.execute("""
+            CREATE TABLE credit_card_balance (
+                SK_ID_PREV BIGINT,
+                SK_ID_CURR BIGINT,
+                AMT_BALANCE DOUBLE
+            )
+        """)
+        con.execute("INSERT INTO previous_application VALUES (10, 1001)")
+        con.execute("INSERT INTO credit_card_balance VALUES (10, 1001, 12.5)")
+        con.execute("""
+            CREATE VIEW credit_card_customer AS
+            SELECT p.SK_ID_CURR, c.* EXCLUDE (SK_ID_PREV, SK_ID_CURR)
+            FROM credit_card_balance c
+            INNER JOIN (
+                SELECT DISTINCT SK_ID_PREV, SK_ID_CURR
+                FROM previous_application
+            ) p USING (SK_ID_PREV)
+        """)
+        columns = [
+            row[0] for row in con.execute(
+                "DESCRIBE SELECT * FROM credit_card_customer"
+            ).fetchall()
+        ]
+        assert columns == ["SK_ID_CURR", "AMT_BALANCE"]
+        assert "SK_ID_CURR_1" not in columns
+    finally:
+        con.close()
