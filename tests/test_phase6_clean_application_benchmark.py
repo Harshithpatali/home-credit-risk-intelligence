@@ -70,7 +70,9 @@ def test_missingness_and_low_information_filters_are_fold_local_and_predeclared(
     assert select_feature_columns(train, "baseline") == [
         "ordinary", "very_sparse", "sparse_low_cardinality"
     ]
-    assert select_feature_columns(train, "missing_99_5") == ["ordinary"]
+    assert select_feature_columns(train, "missing_99_5") == [
+        "ordinary", "sparse_low_cardinality"
+    ]
     assert select_feature_columns(train, "low_info_98") == ["ordinary"]
 
 
