@@ -166,34 +166,34 @@ with metrics_tab:
         if not phase2f_data:
             st.info("Historical Phase 2F snapshot is not published.")
         else:
-        decision=phase2f_data.get("candidate_decision",{})
-        cal=phase2f_data.get("calibration",{})
-        selected=decision.get("selected","not reported")
-        st.write(f"**Selected candidate:** {selected} · **Calibration:** {cal.get('selected_method','not reported')}")
-        repeats=pd.DataFrame(phase2f_data.get("repeat_metrics",[]))
-        if not repeats.empty:
+            decision=phase2f_data.get("candidate_decision",{})
+            cal=phase2f_data.get("calibration",{})
+            selected=decision.get("selected","not reported")
+            st.write(f"**Selected candidate:** {selected} · **Calibration:** {cal.get('selected_method','not reported')}")
+            repeats=pd.DataFrame(phase2f_data.get("repeat_metrics",[]))
+            if not repeats.empty:
             metric=st.selectbox("Repeated-CV metric",["pr_auc","roc_auc","brier","log_loss"],key="phase2f_metric")
             st.markdown(f"**{metric.replace('_',' ').upper()} by repeat**")
             st.line_chart(repeats.pivot(index="repeat",columns="candidate",values=metric))
             st.dataframe(repeats,use_container_width=True,hide_index=True)
-        deltas=pd.DataFrame(phase2f_data.get("paired_deltas",[]))
-        if not deltas.empty:
+            deltas=pd.DataFrame(phase2f_data.get("paired_deltas",[]))
+            if not deltas.empty:
             st.markdown("**Paired repeat-level deltas: ratio-enhanced minus reg_lambda=10**")
             delta_metric=st.selectbox("Paired delta",["pr_auc_delta","roc_auc_delta","brier_delta","log_loss_delta"],key="phase2f_delta")
             st.bar_chart(deltas.set_index("repeat")[[delta_metric]])
-        ci=phase2f_data.get("pr_auc_delta_95pct_ci",{})
-        if ci:
+            ci=phase2f_data.get("pr_auc_delta_95pct_ci",{})
+            if ci:
             x1,x2,x3=st.columns(3)
             x1.metric("Mean PR-AUC delta",f"{ci.get('mean',0):.6f}")
             x2.metric("95% CI lower",f"{ci.get('lower',0):.6f}")
             x3.metric("95% CI upper",f"{ci.get('upper',0):.6f}")
-        calibration=cal.get("metrics",{})
-        if calibration:
+            calibration=cal.get("metrics",{})
+            if calibration:
             cal_df=pd.DataFrame(calibration).T
             st.markdown("**Cross-fitted calibration comparison**")
             st.bar_chart(cal_df[["brier","log_loss"]])
             st.dataframe(cal_df,use_container_width=True)
-        with st.expander("Candidate selection rules and limitations"):
+            with st.expander("Candidate selection rules and limitations"):
             st.json(decision)
             st.write(phase2f_data.get("limitations",[]))
 
