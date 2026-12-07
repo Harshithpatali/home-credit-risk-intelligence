@@ -311,12 +311,13 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
   st.warning("This upload has no SK_ID_CURR column. Row labels are shown instead of real customer IDs.")
  st.caption("Predicted probability is the model's estimated probability of payment difficulties (TARGET=1). No 0/1 predicted class label is displayed.")
  st.caption("Confidence proxy = max(p, 1 − p). It is a distance-from-50% score, not a statistical confidence interval or a measure of model uncertainty.")
- st.caption("Display-only probability groups: Low <20%, Medium 20%–<50%, High ≥50%. These are not lending or eligibility decisions.")
+ st.caption("Absolute probability band: Low <20%, Medium 20%–<50%, High ≥50%. This is a display-only band, not a validated lending threshold.")
+ st.caption("Relative probability groups rank applicants within this upload: lower third, middle third and upper third. They do not change the model probabilities and are not absolute risk ratings.")
  top1,top2,top3=st.columns(3)
  top1.metric("Applicants scored",f"{len(results):,}")
- top2.metric("High probability group",f"{int((results['Risk category']=='High').sum()):,}")
+ top2.metric("Upper relative third",f"{int((results['Relative probability group']=='Upper third').sum()):,}")
  top3.metric("Mean predicted probability",f"{results['Predicted probability'].mean():.2%}")
- count_chart=results["Risk category"].value_counts().reindex(["Low","Medium","High"],fill_value=0)
+ count_chart=results["Relative probability group"].value_counts().reindex(["Lower third","Middle third","Upper third"],fill_value=0)
  st.bar_chart(count_chart.rename("Applicants"))
 
  # Keep the downloadable CSV numeric so it can be reused for further analysis.
@@ -325,11 +326,11 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
                     export_results.to_csv(index=False),
                     "home_credit_batch_predictions.csv","text/csv",
                     key=f"download_batch_results_{run_id}")
- category_tabs=st.tabs(["Low probability (<20%)","Medium probability (20–<50%)","High probability (≥50%)"])
+ category_tabs=st.tabs(["Lower relative third","Middle relative third","Upper relative third"])
  selected_row=None
- for category,tab in zip(["Low","Medium","High"],category_tabs):
+ for category,tab in zip(["Lower third","Middle third","Upper third"],category_tabs):
   with tab:
-   subset=results.loc[results["Risk category"]==category].copy()
+   subset=results.loc[results["Relative probability group"]==category].copy()
    st.write(f"{len(subset):,} customers")
    if subset.empty:
     st.info("No customers in this group.")
@@ -353,7 +354,7 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
   m1,m2,m3=st.columns(3)
   m1.metric("Predicted probability",f"{row['Predicted probability']:.2%}")
   m2.metric("Confidence proxy",f"{row['Confidence proxy (%)']:.1f}%")
-  m3.metric("Probability group",str(row["Risk category"]))
+  m3.metric("Relative probability group",str(row["Relative probability group"]))
   st.markdown(f"**Full engineered feature vector ({prepared.shape[1]} features)**")
   st.caption("Values are the uploaded engineered inputs before the model pipeline's fitted imputation step. Missing values are shown as null; the model applies its trained preprocessing internally.")
   feature_details=pd.DataFrame({
