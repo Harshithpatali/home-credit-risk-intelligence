@@ -28,7 +28,12 @@ def add_ratio_features(frame: pd.DataFrame, required_ratio_names: list[str]) -> 
     return data
 
 
-def prepare_features(frame: pd.DataFrame, bundle: dict) -> tuple[pd.DataFrame, list[str]]:
+def prepare_features(
+    frame: pd.DataFrame,
+    bundle: dict,
+    *,
+    allow_missing_columns: bool = False,
+) -> tuple[pd.DataFrame, list[str]]:
     """Prepare an uploaded feature-engineered table against the exact bundle schema.
 
     Applicant ID and TARGET are metadata and are never model inputs. Missing
@@ -58,13 +63,20 @@ def prepare_features(frame: pd.DataFrame, bundle: dict) -> tuple[pd.DataFrame, l
         )
 
     missing = [column for column in columns if column not in data.columns]
-    if missing:
+    if missing and not allow_missing_columns:
         raise ValueError(
             f"Input is missing {len(missing)} of {len(columns)} required model features: "
             f"{missing[:15]}. Download the populated sample or rebuild the feature-engineered CSV."
         )
+    for column in missing:
+        data[column] = np.nan
 
     data = data.reindex(columns=columns)
+    if data.isna().all(axis=1).any():
+        empty_rows = np.flatnonzero(data.isna().all(axis=1).to_numpy()).tolist()
+        raise ValueError(
+            f"Applicant rows {empty_rows[:10]} contain no usable feature values; refusing to score them."
+        )
     for column in data.select_dtypes(include=["number"]).columns:
         data[column] = data[column].replace([np.inf, -np.inf], np.nan)
     return data, []
@@ -99,7 +111,14 @@ def predict_probabilities(bundle: dict, frame: pd.DataFrame) -> np.ndarray:
         calibrated = np.asarray(calibrator.predict_proba(logits), dtype=float)
         if calibrated.ndim != 2 or calibrated.shape[0] != len(frame) or calibrated.shape[1] != 2:
             raise ValueError("Calibrator predict_proba returned an unexpected shape.")
-        probabilities = calibrated[:, 1]
+        calibrator_classes = getattr(calibrator, "classes_", None)
+        if calibrator_classes is not None:
+            calibrated_positive = np.flatnonzero(np.asarray(calibrator_classes) == 1)
+            if len(calibrated_positive) != 1:
+                raise ValueError("Calibrator classes do not contain exactly one positive class labelled 1.")
+            probabilities = calibrated[:, int(calibrated_positive[0])]
+        else:
+            probabilities = calibrated[:, 1]
     else:
         probabilities = raw
 
