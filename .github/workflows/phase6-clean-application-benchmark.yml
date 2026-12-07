@@ -2,6 +2,15 @@ name: Home Credit — Phase 6 Clean Application Benchmark
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/phase6_clean_application_benchmark.py"
+      - "dashboard/inference.py"
+      - "tests/test_phase6_clean_application_benchmark.py"
+      - "tests/test_batch_scoring.py"
+      - "requirements-phase6.txt"
+      - ".github/workflows/phase6-clean-application-benchmark.yml"
   workflow_run:
     workflows: ["R2 Verification and Feature Engineering"]
     types: [completed]
@@ -16,7 +25,7 @@ concurrency:
 
 jobs:
   clean-application-benchmark:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
