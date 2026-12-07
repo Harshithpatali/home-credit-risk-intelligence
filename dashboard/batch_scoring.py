@@ -78,8 +78,14 @@ def build_batch_results(
     })
 
 
-def export_batch_results(results: pd.DataFrame) -> pd.DataFrame:
-    """Export the complete batch, sorted highest probability first, without UI fields."""
+def export_batch_results(
+    results: pd.DataFrame, *, expected_rows: int | None = None
+) -> pd.DataFrame:
+    """Export the complete batch, sorted highest probability first, without UI fields.
+
+    ``expected_rows`` should be the number of applicants in the original upload.
+    Passing it prevents a filtered group from being mistaken for a full-batch export.
+    """
     required = {
         "Customer ID",
         "Predicted probability",
@@ -92,6 +98,14 @@ def export_batch_results(results: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"Cannot export batch results; missing fields: {missing}")
     if results.empty:
         raise ValueError("Cannot export an empty prediction batch.")
+    if expected_rows is not None:
+        if isinstance(expected_rows, bool) or not isinstance(expected_rows, int) or expected_rows < 1:
+            raise ValueError("expected_rows must be a positive integer.")
+        if len(results) != expected_rows:
+            raise ValueError(
+                f"Refusing to export {len(results)} of {expected_rows} applicants; "
+                "the batch is filtered or incomplete."
+            )
     row_indices = pd.to_numeric(results["_row_index"], errors="coerce")
     if row_indices.isna().any() or not np.isfinite(row_indices.to_numpy(dtype=float)).all():
         raise ValueError("Batch results contain invalid source-row references.")
