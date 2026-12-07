@@ -1,0 +1,91 @@
+name: Home Credit — Phase 6 Clean Application Benchmark
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["R2 Verification and Feature Engineering"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: home-credit-phase6-clean-benchmark
+  cancel-in-progress: false
+
+jobs:
+  clean-application-benchmark:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_BUCKET: home-credit-risk-data
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install modelling dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-phase6.txt
+      - name: Validate private R2 credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT_URL; do
+            test -n "${!name:-}" || { echo "::error::Missing required secret for $name"; exit 1; }
+          done
+      - name: Compile and run repository tests
+        run: |
+          python -m compileall -q app dashboard scripts tests
+          pytest -q
+      - name: Run application-only LightGBM, CatBoost and feature-family benchmark
+        run: python scripts/phase6_clean_application_benchmark.py
+      - name: Verify Phase 6 R2 report
+        run: |
+          python - <<'PY'
+          import os
+          import boto3
+          key = "phase6/clean-application-benchmark/latest/phase6_clean_application_benchmark_report.json"
+          client = boto3.client("s3", endpoint_url=os.environ["R2_ENDPOINT_URL"], region_name="auto")
+          head = client.head_object(Bucket=os.environ["R2_BUCKET"], Key=key)
+          if int(head.get("ContentLength", 0)) <= 0:
+              raise RuntimeError("Phase 6 report is missing or empty.")
+          print(f"PHASE6_REPORT_OK key={key} bytes={head['ContentLength']}")
+          PY
+      - name: Publish compact benchmark report to GitHub for dashboard evidence
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add artifacts/phase6_clean_application_benchmark_report.json
+          if git diff --cached --quiet; then
+            echo "Phase 6 report is already current."
+          else
+            git commit -m "Publish Phase 6 clean application benchmark report"
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
+      - name: Upload benchmark report as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-credit-phase6-clean-benchmark
+          path: artifacts/phase6_clean_application_benchmark_report.json
+          if-no-files-found: error
+          retention-days: 30
