@@ -17,6 +17,7 @@ class DummyModel:
 def make_valid_bundle():
     columns = [
         "AMT_CREDIT", "AMT_INCOME_TOTAL", "AMT_ANNUITY", "AMT_GOODS_PRICE",
+        "DAYS_EMPLOYED", "DAYS_EMPLOYED_ANOMALY",
         "CREDIT_TO_INCOME", "ANNUITY_TO_INCOME", "CREDIT_TO_ANNUITY", "GOODS_TO_CREDIT",
     ]
     return {
@@ -49,6 +50,24 @@ def write_bundle_and_report(tmp_path, bundle):
     report = {
         "run_id": "test",
         "promotion_decision": "application_only_portfolio_bundle_published_not_approved_for_lending",
+        "feature_integrity": {
+            "employment_sentinel": {
+                "value": 365243,
+                "derived_flag": "DAYS_EMPLOYED_ANOMALY",
+                "raw_data_modified": False,
+            }
+        },
+        "protocol": {
+            "feature_quality_filters": {
+                "baseline": "fold-local constants",
+                "missing_99_5": "fold-local >=99.5% missing",
+                "low_info_98": "fold-local >=98% missing and <=3 observed values",
+            }
+        },
+        "candidates": {
+            "lgbm_application_missing_99_5_sensitivity": {},
+            "lgbm_application_low_info_98_sensitivity": {},
+        },
         "bundle": {"sha256": hashlib.sha256(bundle_path.read_bytes()).hexdigest()},
     }
     report_path.write_text(json.dumps(report))
@@ -61,6 +80,15 @@ def test_bundle_validation_accepts_clean_application_only_scorer(tmp_path):
     assert result["feature_count"] == 8
     assert result["model_type"] == "lightgbm"
     assert result["point_in_time_status"] == "application_table_only_timing_not_independently_audited"
+
+
+def test_bundle_validation_rejects_bundle_missing_employment_sentinel_flag(tmp_path):
+    bundle = make_valid_bundle()
+    bundle["feature_columns"].remove("DAYS_EMPLOYED_ANOMALY")
+    bundle["feature_count"] = len(bundle["feature_columns"])
+    bundle_path, report_path = write_bundle_and_report(tmp_path, bundle)
+    with pytest.raises(ValueError, match="DAYS_EMPLOYED_ANOMALY"):
+        validate_bundle(bundle_path, report_path)
 
 
 def test_bundle_validation_rejects_identifier_derived_features(tmp_path):
