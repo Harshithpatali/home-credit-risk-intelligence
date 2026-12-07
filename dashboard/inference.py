@@ -79,7 +79,7 @@ def prepare_features(
         )
     for column in data.select_dtypes(include=["number"]).columns:
         data[column] = data[column].replace([np.inf, -np.inf], np.nan)
-    return data, []
+    return data, missing
 
 
 def predict_probabilities(bundle: dict, frame: pd.DataFrame) -> np.ndarray:
