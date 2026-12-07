@@ -32,6 +32,21 @@ def test_relative_groups_handle_ties_without_splitting_them():
     assert result.tolist() == ["Middle third"] * 3
 
 
+def test_relative_groups_cover_27_and_30_distinct_applicants_evenly():
+    groups_27 = relative_probability_groups(np.linspace(0.01, 0.27, 27))
+    groups_30 = relative_probability_groups(np.linspace(0.01, 0.30, 30))
+    assert pd.Series(groups_27).value_counts().to_dict() == {
+        "Lower third": 9, "Middle third": 9, "Upper third": 9
+    }
+    assert pd.Series(groups_30).value_counts().to_dict() == {
+        "Lower third": 10, "Middle third": 10, "Upper third": 10
+    }
+
+
+def test_single_applicant_has_neutral_relative_group():
+    assert relative_probability_groups([0.12]).tolist() == ["Middle third"]
+
+
 def test_batch_results_preserve_ids_and_probabilities_without_confidence_claims():
     inputs = pd.DataFrame({"SK_ID_CURR": [1001, 1002], "AMT_CREDIT": [10000, 20000]})
     result = build_batch_results(inputs, [0.10, 0.80])
