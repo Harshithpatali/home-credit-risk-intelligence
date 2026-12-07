@@ -1,107 +1,109 @@
 # Home Credit Risk Intelligence
 
-A reproducible credit-risk modelling and decision-support research project built around the Home Credit Default Risk dataset. Data engineering, experiments and model artifacts are versioned in Cloudflare R2; the deployable Streamlit interface performs inference locally with a trusted model bundle stored in this repository.
+A reproducible credit-risk modelling research project built around the Home Credit Default Risk dataset. Raw data and experiment artifacts remain in a private Cloudflare R2 bucket. The Streamlit dashboard performs local inference from a small, reviewed model bundle stored in this repository.
 
 ## Current architecture
 
-1. Kaggle ingestion, source audits and Parquet conversion.
-2. Customer-level feature engineering and SQL-led exploratory analysis.
-3. Leakage-aware LightGBM development, controlled tuning and repeated-fold robustness checks.
-4. Cross-fitted calibration and model finalisation, with no independent external or point-in-time validation and no production promotion implied.
-5. Streamlit Community Cloud dashboard with local Python inference. No FastAPI service or Render backend is required.
+1. Ingest the original Home Credit tables, preserve source files and audit source integrity and relationships.
+2. Build customer-level historical aggregates for exploratory analysis, with an explicit warning that their application-time availability is not proven.
+3. Build the active model from application-table fields only. Historical aggregates are excluded from the deployed scorer until point-in-time lineage can be established.
+4. Compare LightGBM configurations, native-categorical CatBoost, class weighting, feature-family ablations and cross-fitted sigmoid calibration on matched repeated stratified folds.
+5. Publish an application-only portfolio inference bundle and evidence report to R2, then download the verified bundle into the Streamlit repository artifacts.
+6. Serve single-applicant and batch scoring from Streamlit Community Cloud. No FastAPI or Render service is required for the dashboard.
 
-The Streamlit app is at `dashboard/app.py`. It loads the reviewed Phase 2F inference bundle from `artifacts/home_credit_inference_bundle.joblib` and uses the bundle's ordered 460-feature schema and declared sigmoid calibrator locally. It does not call R2 or an external prediction API when a user submits a score.
+The Streamlit app is `dashboard/app.py`. It loads `artifacts/home_credit_inference_bundle.joblib` and the matching `artifacts/phase6_clean_application_benchmark_report.json`. The active bundle may contain either a LightGBM pipeline or a CatBoost classifier. Scoring does not access R2 or call an external prediction API.
+
+## Identifier-leak correction
+
+The history-table mapping previously selected the parent applicant key and the child table applicant key together. DuckDB renamed duplicate fields such as `SK_ID_CURR` to `SK_ID_CURR_1`; the numeric aggregation code then treated those keys as measurements.
+
+The corrected feature builder:
+- excludes the duplicate child `SK_ID_CURR` along with each history table relationship key when constructing customer views;
+- excludes exact applicant and relationship IDs, including DuckDB numeric collision suffixes, from numeric aggregations;
+- rejects identifier-derived aggregate names before publishing a feature table;
+- records the application feature schema, historical aggregate schema and excluded identifier columns in the feature manifest;
+- runs regression tests before touching the R2 feature objects.
+
+`DAYS_ID_PUBLISH` is retained: the exclusion is specific to actual identifier keys and their collision variants, not every feature whose name contains `ID`.
+
+The feature-engineering workflow rebuilds `features/latest/features_train.parquet`, `features/latest/features_test.parquet` and `features/latest/feature_manifest.json` after the corrected code is pushed. Raw source objects are not modified.
+
+## Phase 6 — clean application-only challenger benchmark
+
+The active model deliberately avoids historical aggregate features because the available 2018 Home Credit source does not prove that each historical record existed before the application decision. This reduces the feature set but removes an unresolved timing dependency from the scorer.
+
+The benchmark uses only the application feature names declared by the feature manifest and reconstructs four ratios when source columns exist:
+- `CREDIT_TO_INCOME`
+- `ANNUITY_TO_INCOME`
+- `CREDIT_TO_ANNUITY`
+- `GOODS_TO_CREDIT`
+
+The benchmark compares:
+- LightGBM with a shallow regularized configuration;
+- stronger LightGBM regularization;
+- a higher-capacity LightGBM configuration;
+- LightGBM with balanced class weights;
+- LightGBM feature-family ablations removing external source scores, derived ratios, or sensitive-adjacent/proxy fields;
+- CatBoost with native categorical handling.
+
+All candidates use the same three repeats of three-fold stratified out-of-fold evaluation on the reconstructed Phase 1 development pool. The previously evaluated Phase 1 20% holdout is excluded from candidate comparison. Reports include PR-AUC, ROC-AUC, Brier score, log loss, cross-fitted sigmoid calibration, and precision/recall/lift at 1%, 5%, 10% and 20% review capacity.
+
+The development-best candidate is refitted on labelled training rows only after comparison and written as a portfolio inference bundle. This is not external validation or temporal validation. The sigmoid calibrator transfer from OOF predictions to the full-data refit is approximate and is documented in the bundle and report.
+
+Phase 6 outputs:
+- `phase6/clean-application-benchmark/latest/application_only_inference_bundle.joblib`
+- `phase6/clean-application-benchmark/latest/phase6_clean_application_benchmark_report.json`
+
+The compact report and bundle are committed to `artifacts/` for the dashboard. The bundle records its model type, ordered feature schema, categorical fields, ratio features, source checksum, calibration method and validation limitations.
+
+## Validation and responsible-use status
+
+**Temporal and independent external validation remain blocked.** The current 2018 source does not supply a verified application decision timestamp, historical aggregates are not proven point-in-time safe, and there is no approved independent cohort with a compatible matured target. Application-table-only scoring avoids the historical tables, but individual application fields have not received a separate timestamp audit. Do not call this temporal validation.
+
+The Kaggle test split has no labels. A prediction on it is not a measured test result. Phase 3/4 nested and repeated stratified validation are development-only diagnostics; the Phase 1 random holdout was previously inspected and is not a fresh final test.
+
+Feature-family ablations involving sensitive-adjacent or proxy fields are descriptive research diagnostics. They do not establish fairness, absence of bias, legal compliance or the appropriateness of removing fields. Do not automatically discard fields because an ablation metric changes.
+
+This is a portfolio research demonstration, not a credit-underwriting system. Do not use scores to make real lending, eligibility, pricing or adverse-action decisions. No 0/1 predicted class label or lending decision threshold is exposed.
 
 ## Analytics dashboards
 
-The Streamlit workbench includes three evidence-led analytics areas:
+The Streamlit workbench includes:
+- **SQL EDA Dashboard:** source row counts, target prevalence, feature missingness, target-conditioned standardized mean differences and categorical default-rate profiles;
+- **Python Data Cleaning & Quality:** source-table profiles, missingness, distribution diagnostics, duplicate checks, sentinel candidates, domain rules, foreign-key checks and source-integrity evidence;
+- **Model Metrics & Graphs:** historical Phase 2F development results and the Phase 6 application-only LightGBM/CatBoost challenger comparison.
 
-- **SQL EDA Dashboard:** DuckDB-generated training/test row counts, target prevalence, feature missingness, numeric target-conditioned standardized mean differences, and categorical default-rate profiles.
-- **Python Data Cleaning & Quality:** raw-table row/column profiles, missingness and numeric distribution diagnostics, exact/key duplicate checks, sentinel candidates, domain-rule violations, foreign-key orphan counts, and source-integrity checks. The dashboard displays audit evidence and the reviewed cleaning policy; it does not silently mutate raw source records.
-- **Model Metrics & Graphs:** Phase 2F repeated-CV candidate metrics, paired metric deltas, the PR-AUC confidence interval, and cross-fitted raw/sigmoid/isotonic calibration comparisons.
-
-The dashboards read compact, reviewed snapshots under `artifacts/analytics/`. They do not download the full raw dataset into Streamlit. To refresh the evidence:
-
-1. Run **Phase 1 - Full Data Quality Audit**.
-2. Run **SQL EDA and Risk Profiling**.
-3. Run **Publish EDA and data-quality dashboard snapshots**.
-
-The SQL EDA workflow supports manual dispatch. Snapshot publishing verifies object sizes and validates JSON before committing the evidence to `main`. Model performance charts are based on the Phase 2F development-pool repeated-CV report; they are not independent external validation. Missing snapshots are reported as pending rather than replaced with fabricated values.
-
-## Phase 2E — capacity and model investigation
-
-Phase 2E adds matched-fold development-only comparisons for the frozen `reg_lambda=10` LightGBM candidate, a regularized logistic-regression benchmark, feature-family ablations, a small set of application-level ratio interactions (only when source fields exist), top-capacity precision/recall/lift, and descriptive subgroup diagnostics.
-
-Capacity points are 1%, 2%, 5%, 10% and 20% of applicants ranked by score. These answer an operational question: how many observed positive cases would be captured if a review team could inspect only the highest-scored share? They do not define a lending cutoff.
-
-Feature-family ablations are heuristic: matched columns are listed in the report so reviewers can verify the family mapping before interpreting results. Ablation differences are predictive associations, not causal feature effects.
-
-**Important inference limitation:** the feature-engineering report explicitly sets `point_in_time_status: not_proven` and `external_evaluation_eligible: false`. Historical-table aggregates are not yet proven to be restricted to information available at each application decision time. A true temporal validation therefore remains unavailable until point-in-time feature construction and a dated, matured-outcome evaluation are completed. The prior Phase 1 random holdout has already been inspected and must not be described as untouched.
-
-Phase 2E outputs are written to private R2:
-- `phase2/evaluation/latest/phase2e_report.json`
-- `phase2/evaluation/latest/capacity_metrics.parquet`
-- `phase2/evaluation/latest/segment_metrics.parquet`
-
-The evaluation workflow is manually runnable from GitHub Actions: **Home Credit — Phase 2E Capacity and Feature Evaluation**.
-
-## Model-development evidence
-
-- Phase 2B compared controlled LightGBM configurations using matched stratified folds on the original development pool.
-- Phase 2C compared the frozen baseline and `reg_lambda=10` using 5 repeats × 3 stratified folds. The candidate passed the predeclared development robustness rules and is labelled a robust development candidate only.
-- Phase 2D evaluates sigmoid and isotonic calibration using applicant-level cross-fitting and reports threshold/cost sensitivity for illustrative false-negative:false-positive cost ratios.
-- The Phase 1 prior holdout and Kaggle test labels are excluded from Phase 2 development experiments. Repeated OOF metrics are not an independent external test.
-- Threshold cost curves are exploratory policy sensitivities, not approved lending policy or unbiased operating-point estimates.
-
-Do not describe the candidate as production-approved. The dashboard displays the calibration state from the trusted bundle and must not present a lending decision.
+The analytics dashboards read compact reviewed snapshots under `artifacts/analytics/`; they do not download the full raw dataset into Streamlit.
 
 ## Batch scoring behavior
 
-- The Batch scoring table contains **every applicant from the current upload**, sorted by predicted probability from highest to lowest. There are no separate group tables whose built-in CSV download can accidentally export only a subset.
-- The dedicated **Download ALL N scored applicants (CSV)** action exports every row with numeric probability values; its row count matches the displayed batch.
-- Each result has an absolute probability band (Low <20%, Medium 20%–<50%, High ≥50%) and a relative ranking group (lower, middle or upper third within that upload). The absolute cutoffs are illustrative display bands, not validated operating thresholds; relative groups are not absolute risk levels.
-- The model does not estimate applicant-level uncertainty or confidence intervals. A former `max(p, 1-p)` field was removed because it is not a confidence measure.
-- The upload must contain all 460 expected feature columns. Missing feature columns and unexpected columns are rejected; null values inside an existing feature column are allowed and handled by the fitted model preprocessing. `SK_ID_CURR` must be present, non-null and unique when supplied.
-- The scoring output never includes the observed `TARGET` or a predicted 0/1 class label. The CSV contains customer ID, predicted probability, absolute probability band and relative batch group.
+- The Batch scoring input schema is generated from the active bundle. It is application-only and may change as the winning candidate feature set changes; do not assume a fixed 460-feature schema.
+- `SK_ID_CURR` is metadata used to identify applicants and is never a model input.
+- Missing required columns and unexpected extra columns are rejected for batch scoring. Genuine null values inside existing feature columns are handled by the fitted model preprocessing.
+- One table contains every uploaded applicant, sorted by predicted probability. **Download ALL N scored applicants (CSV)** verifies its exported row count against the original upload.
+- Results contain customer ID, numeric predicted probability, absolute display band and upload-relative group. The bands are illustrative labels, not validated operating thresholds.
+- The model does not estimate applicant-level uncertainty or confidence intervals. No confidence proxy is displayed.
+- Observed `TARGET` and predicted 0/1 class labels are not included in results.
 
 ## Deploy to Streamlit Community Cloud
 
 1. Create a Streamlit app from this GitHub repository.
 2. Set **Main file path** to `dashboard/app.py`.
-3. The app-specific dependencies are in `dashboard/requirements.txt` (beside the app entrypoint). If Streamlit Community Cloud uses the repository-root dependency file for your app, its root `requirements.txt` is also compatible.
-4. Deploy. Until the audited inference bundle is committed, the app displays a **Model bundle pending** message. This is intentional; the interface can be deployed while model validation finishes.
-5. After the final trusted bundle is committed, Streamlit loads it locally and supports single-applicant JSON scoring and CSV batch scoring (up to 5,000 rows per upload).
+3. Use `dashboard/requirements.txt`; it includes the active LightGBM and CatBoost inference dependencies.
+4. The Phase 6 workflow publishes the application-only bundle and report, and the Streamlit bundle workflow copies the verified files into `artifacts/`.
+5. The sidebar shows the dashboard build identifier, model type, model version, feature count and calibration state.
 
-No R2 credentials or API URL are needed in Streamlit secrets for local inference.
+No R2 credentials or API URL are needed in Streamlit secrets. Only use joblib artifacts produced by the trusted repository workflow; joblib/pickle loading can execute code.
 
-## Inference bundle contract
+## Cloudflare R2 and GitHub Actions
 
-The current Streamlit app loads one trusted file: `artifacts/home_credit_inference_bundle.joblib`. The bundle is a dictionary containing the fitted model, the ordered `feature_columns`, `feature_count`, `ratio_features`, candidate/model version metadata, and the declared calibration method. When `calibration_method` is `sigmoid`, the bundle must also contain its fitted `calibrator`. The accompanying `artifacts/phase2f_finalisation_report.json` contains the development and calibration evidence.
+R2 stores raw and processed data, engineered Parquet, model experiment outputs and versioned reports. Keep the bucket private and keep credentials, applicant records and raw datasets out of GitHub.
 
-The bundle's 460 feature names and order must match the fitted model schema. Batch scoring rejects unexpected columns and missing required feature columns rather than silently filling absent schema fields with nulls. The single-applicant JSON form can accept omitted keys, but reports the omitted count and warns when a large share of feature values is null. Genuine null values inside correctly named columns are passed to the fitted preprocessing pipeline. The app reports calibrated predicted probabilities, absolute display bands and within-upload relative thirds. It does not fabricate a confidence score or confidence interval. These bands are not lending thresholds or policy decisions.
+Relevant workflows:
+- **R2 Verification and Feature Engineering:** runs feature-key regression tests, then rebuilds customer-level features;
+- **Home Credit — Phase 6 Clean Application Benchmark:** runs after successful feature engineering, compares candidates and publishes an application-only bundle plus report;
+- **Publish audited Streamlit inference bundle:** downloads and validates the latest Phase 6 bundle and copies it to repository artifacts;
+- **Create 30-row Home Credit batch scoring sample:** regenerates the input and prediction example against the active model schema;
+- **CI:** compiles source files and runs the unit/regression suite.
 
-The inference utility selects the probability for class label `1` explicitly, applies the declared sigmoid calibrator, and validates output shape and probability range. Only load joblib files generated by this project's trusted workflow. Joblib/pickle artifacts can execute code during loading; never load user-uploaded model files.
-
-
-## Data and artifact storage
-
-The Cloudflare R2 bucket must remain private. It stores raw and processed datasets, experiment outputs, reports and archived training artifacts. The Streamlit app does not need R2 access at inference time.
-
-GitHub stores source code, documentation and the small, reviewed inference bundle intended for the Streamlit app. Check the final model bundle size before committing it; do not push a file above GitHub's 100 MB hard limit. Keep credentials, raw datasets, applicant records and temporary experiment files out of Git.
-
-## GitHub Actions
-
-- **CI** runs compile checks and unit tests on relevant source changes.
-- **Phase 2 LightGBM Diagnostics** runs controlled development-pool experiments and writes versioned artifacts to private R2.
-- **Phase 2C robustness** validates paired repeated-fold performance and writes OOF and segment artifacts to R2.
-- **Phase 2D calibration** audits cross-fitted sigmoid/isotonic calibration and exploratory threshold sensitivity. Its completion does not automatically promote a model.
-
-Check each Actions run's conclusion and R2 upload verification. A skipped or in-progress workflow is not a successful model run.
-
-## Phase 5 — temporal evaluation and responsible-use gate
-
-See [`docs/PHASE5_TEMPORAL_EVALUATION_AND_RESPONSIBLE_USE.md`](docs/PHASE5_TEMPORAL_EVALUATION_AND_RESPONSIBLE_USE.md) for the predeclared temporal split, outcome-maturity, calibration-transfer, subgroup stability, SHAP and proxy-feature governance protocol. **Temporal evaluation remains blocked**: the 2018 source does not provide a verified application timestamp, its historical aggregates are not proven point-in-time safe, and no compatible independent matured cohort is currently approved. Phase 3/4 remain development-only stratified validation; they must not be described as temporal or independent external validation. The Phase 4 workflow refreshes nested development-only evidence and the frozen development scorer, not a temporal holdout.
-
-## Interpretation and responsible-use limitations
-
-This is a portfolio research demonstration, not a production credit-underwriting system. Historical competition data does not establish future performance, fairness, regulatory compliance or causal effects. Model probabilities may be uncalibrated unless a validated calibrator is included in the bundle. Threshold sensitivity is not a lending policy. Feature importance is not causal and is not a legally sufficient adverse-action reason. Do not use these outputs to make real lending, eligibility or pricing decisions.
+Check each workflow actual conclusion and artifact verification. A skipped or in-progress workflow is not a successful modelling run.
