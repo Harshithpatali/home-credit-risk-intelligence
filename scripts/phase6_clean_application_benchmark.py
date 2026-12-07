@@ -433,6 +433,7 @@ def main():
         all_application_columns = feature_variants["lgbm_application_all"]
         candidate_specs = {
             "lgbm_application_all": {
+                "promotion_eligible": True,
                 "columns": all_application_columns, "model_type": "lightgbm",
                 "parameters": {
                     "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
@@ -440,6 +441,7 @@ def main():
                 },
             },
             "lgbm_application_regularized": {
+                "promotion_eligible": True,
                 "columns": all_application_columns, "model_type": "lightgbm",
                 "parameters": {
                     "num_leaves": 15, "max_depth": 5, "min_child_samples": 200,
@@ -447,6 +449,7 @@ def main():
                 },
             },
             "lgbm_application_higher_capacity": {
+                "promotion_eligible": True,
                 "columns": all_application_columns, "model_type": "lightgbm",
                 "parameters": {
                     "num_leaves": 63, "max_depth": 9, "min_child_samples": 100,
@@ -454,6 +457,7 @@ def main():
                 },
             },
             "lgbm_application_balanced": {
+                "promotion_eligible": True,
                 "columns": all_application_columns, "model_type": "lightgbm",
                 "parameters": {
                     "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
@@ -461,6 +465,7 @@ def main():
                 },
             },
             "lgbm_application_without_external_scores": {
+                "promotion_eligible": False,
                 "columns": feature_variants["lgbm_application_without_external_scores"],
                 "model_type": "lightgbm",
                 "parameters": {
@@ -469,6 +474,7 @@ def main():
                 },
             },
             "lgbm_application_without_derived_ratios": {
+                "promotion_eligible": False,
                 "columns": feature_variants["lgbm_application_without_derived_ratios"],
                 "model_type": "lightgbm",
                 "parameters": {
@@ -477,6 +483,7 @@ def main():
                 },
             },
             "lgbm_application_without_sensitive_adjacent": {
+                "promotion_eligible": False,
                 "columns": feature_variants["lgbm_application_without_sensitive_adjacent"],
                 "model_type": "lightgbm",
                 "parameters": {
@@ -485,6 +492,7 @@ def main():
                 },
             },
             "catboost_application_all": {
+                "promotion_eligible": True,
                 "columns": all_application_columns, "model_type": "catboost",
                 "parameters": {
                     "iterations": 650, "depth": 7, "learning_rate": 0.035,
@@ -493,6 +501,7 @@ def main():
                 "feature_filter": "baseline",
             },
             "lgbm_application_missing_99_5_sensitivity": {
+                "promotion_eligible": False,
                 "columns": all_application_columns, "model_type": "lightgbm",
                 "parameters": {
                     "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
@@ -501,6 +510,7 @@ def main():
                 "feature_filter": "missing_99_5",
             },
             "lgbm_application_low_info_98_sensitivity": {
+                "promotion_eligible": False,
                 "columns": all_application_columns, "model_type": "lightgbm",
                 "parameters": {
                     "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
@@ -532,6 +542,7 @@ def main():
             ]
             report_variants[candidate] = {
                 "model_type": spec["model_type"],
+                "promotion_eligible": bool(spec.get("promotion_eligible", False)),
                 "parameters": spec["parameters"],
                 "feature_filter": result["feature_filter"],
                 "feature_count": int(np.median(selected_fold_counts)),
@@ -551,7 +562,17 @@ def main():
 
         # Select a development challenger on mean repeated-OOF PR-AUC.
         # This creates a portfolio-only scorer; it does not authorize lending use.
+        promotion_candidates = [
+            name for name, spec in candidate_specs.items()
+            if spec.get("promotion_eligible", False)
+        ]
+        if not promotion_candidates:
+            raise RuntimeError("No predeclared promotion-eligible model candidates were evaluated.")
         best_candidate = max(
+            promotion_candidates,
+            key=lambda name: report_variants[name]["metrics"]["raw"]["pr_auc"]["mean"],
+        )
+        diagnostic_best_candidate = max(
             report_variants,
             key=lambda name: report_variants[name]["metrics"]["raw"]["pr_auc"]["mean"],
         )
@@ -673,6 +694,9 @@ def main():
             },
             "candidates": report_variants,
             "development_best_candidate_for_review_only": best_candidate,
+            "diagnostic_best_candidate_not_eligible_for_scorer": diagnostic_best_candidate,
+            "promotion_eligible_candidates": promotion_candidates,
+            "diagnostic_ablation_and_filter_candidates_are_not_eligible_for_automatic_feature_policy_changes": True,
             "promotion_decision": "application_only_portfolio_bundle_published_not_approved_for_lending",
             "bundle": {
                 "model_type": bundle["model_type"],
@@ -739,6 +763,8 @@ def main():
         print("PHASE6_SUCCESS", run_id)
         print("PHASE6_SUMMARY", json.dumps({
             "development_best_candidate_for_review_only": best_candidate,
+            "diagnostic_best_candidate_not_eligible_for_scorer": diagnostic_best_candidate,
+            "promotion_eligible_candidates": promotion_candidates,
             "candidate_mean_pr_auc": {
                 name: result["metrics"]["raw"]["pr_auc"]["mean"]
                 for name, result in report_variants.items()
