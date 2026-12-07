@@ -14,6 +14,8 @@ The history mapping must never select a duplicate child `SK_ID_CURR` alongside t
 
 The feature manifest records the exact application-level feature schema, historical aggregate schema, excluded identifier keys, source checksums and `point_in_time_status: not_proven`. Feature engineering writes run-specific Parquet and then promotes verified outputs to `features/latest/`. Raw source objects are immutable.
 
+The reviewed application-data cleaning policy treats `DAYS_EMPLOYED=365243` as a sentinel candidate. In the modelling view only, this value is converted to missing and a `DAYS_EMPLOYED_ANOMALY` indicator is added. The transformation is shared by training and inference, is idempotent for exported feature CSVs, and never rewrites raw source Parquet or source CSVs.
+
 ## Phase 6 model comparison
 
 Phase 6 reads `features/latest/features_train.parquet` and `features/latest/feature_manifest.json`, selects only manifest-declared application columns, and excludes historical aggregate features. It reconstructs four application ratios only when the required source fields exist.
@@ -27,6 +29,8 @@ Candidates are compared with the same three repeats of three-fold stratified OOF
 - CatBoost with native categorical input handling.
 
 Reported metrics include PR-AUC, ROC-AUC, Brier score, log loss, cross-fitted sigmoid calibration metrics, and precision/recall/lift at fixed review capacities. Feature ablations are descriptive predictive diagnostics, not causal feature effects and not fairness certification.
+
+The benchmark also compares fold-local feature-quality sensitivities. The 99.5%-missingness filter and the 98%-missing/low-cardinality filter are fitted inside each training fold only; validation-fold distributions are never used to select columns. The baseline removes training-fold constants only. These are predeclared experiments, not universal data-quality rules.
 
 The candidate with the highest mean repeated-OOF raw PR-AUC is refitted on labelled training rows after the comparison and published as an application-only portfolio bundle. The OOF-fitted sigmoid calibrator's transfer to this final refit is approximate and explicitly documented. No lending threshold or predicted class label is published.
 
