@@ -294,6 +294,7 @@ def evaluate_candidate(
     model_type: str = "lightgbm",
     lgbm_overrides: dict | None = None,
     category_columns: list[str] | None = None,
+    feature_filter: str = "baseline",
 ) -> dict:
     splitter = RepeatedStratifiedKFold(
         n_splits=SPLITS, n_repeats=len(SEEDS), random_state=SEEDS[0]
@@ -307,9 +308,15 @@ def evaluate_candidate(
         x_train, x_valid = frame.iloc[train_idx], frame.iloc[valid_idx]
         y_train, y_valid = y.iloc[train_idx], y.iloc[valid_idx]
         if model_type == "catboost":
+            if feature_filter != "baseline":
+                raise ValueError("CatBoost challenger currently uses the unfiltered application schema.")
+            selected_fold_columns = list(x_train.columns)
             model = build_catboost(seed)
             model.fit(x_train, y_train, cat_features=category_columns or [])
         elif model_type == "lightgbm":
+            selected_fold_columns = select_feature_columns(x_train, feature_filter)
+            x_train = x_train.loc[:, selected_fold_columns]
+            x_valid = x_valid.loc[:, selected_fold_columns]
             model = build_lightgbm(x_train, seed, lgbm_overrides)
             model.fit(x_train, y_train)
         else:
@@ -324,6 +331,12 @@ def evaluate_candidate(
             "candidate": name,
             "repeat": repeat_index + 1,
             "fold": fold_index,
+            "feature_filter": feature_filter,
+            "feature_count_before_filter": int(frame.shape[1]),
+            "feature_count_after_filter": int(len(selected_fold_columns)),
+            "removed_features": [
+                column for column in frame.columns if column not in selected_fold_columns
+            ],
             **probability_metrics(y_valid, probabilities),
         })
         print(
@@ -350,6 +363,7 @@ def evaluate_candidate(
         calibrated_predictions[str(repeat_index)] = calibrated
     return {
         "candidate": name,
+        "feature_filter": feature_filter,
         "fold_metrics": fold_rows,
         "repeat_metrics": repeat_rows,
         "raw_oof_predictions": oof_by_repeat,
@@ -476,6 +490,23 @@ def main():
                     "iterations": 650, "depth": 7, "learning_rate": 0.035,
                     "l2_leaf_reg": 8.0, "loss_function": "Logloss",
                 },
+                "feature_filter": "baseline",
+            },
+            "lgbm_application_missing_99_5_sensitivity": {
+                "columns": all_application_columns, "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
+                    "reg_alpha": 0.1, "reg_lambda": 5.0, "class_weight": None,
+                },
+                "feature_filter": "missing_99_5",
+            },
+            "lgbm_application_low_info_98_sensitivity": {
+                "columns": all_application_columns, "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
+                    "reg_alpha": 0.1, "reg_lambda": 5.0, "class_weight": None,
+                },
+                "feature_filter": "low_info_98",
             },
         }
         report_variants = {}
@@ -493,13 +524,18 @@ def main():
                 model_type=spec["model_type"],
                 lgbm_overrides=spec["parameters"] if spec["model_type"] == "lightgbm" else None,
                 category_columns=category_columns,
+                feature_filter=spec.get("feature_filter", "baseline"),
             )
             evaluation_results[candidate] = result
             report_variants[candidate] = {
                 "model_type": spec["model_type"],
                 "parameters": spec["parameters"],
-                "feature_count": len(columns),
-                "feature_columns": columns,
+                "feature_filter": result["feature_filter"],
+                "feature_count_before_filter": len(columns),
+                "feature_counts_after_filter_by_fold": [
+                    row["feature_count_after_filter"] for row in result["fold_metrics"]
+                ],
+                "feature_columns_before_filter": columns,
                 "metrics": summarize_candidate(result),
                 "fold_metrics": result["fold_metrics"],
                 "repeat_metrics": result["repeat_metrics"],
@@ -518,8 +554,16 @@ def main():
             key=lambda name: report_variants[name]["metrics"]["raw"]["pr_auc"]["mean"],
         )
         selected_spec = candidate_specs[best_candidate]
-        selected_columns = selected_spec["columns"]
+        selected_columns = list(selected_spec["columns"])
         final_frame = x.loc[:, selected_columns].copy()
+        if selected_spec.get("feature_filter", "baseline") != "baseline":
+            selected_columns = select_feature_columns(
+                final_frame, selected_spec["feature_filter"]
+            )
+            final_frame = final_frame.loc[:, selected_columns]
+        else:
+            selected_columns = select_feature_columns(final_frame, "baseline")
+            final_frame = final_frame.loc[:, selected_columns]
         selected_category_columns = []
         if selected_spec["model_type"] == "catboost":
             final_frame, selected_category_columns = prepare_catboost_frame(final_frame)
@@ -577,7 +621,10 @@ def main():
                 "development_rows": int(len(x_dev)),
                 "previous_phase1_holdout_rows_excluded": int(len(prior_holdout_idx)),
                 "application_feature_count_before_ratios": int(len(app_columns)),
-                "application_feature_count_with_ratios": int(x_dev.shape[1]),
+                "application_feature_count_with_ratios_and_sentinel_flag": int(x_dev.shape[1]),
+                "employment_sentinel_value": 365243,
+                "employment_sentinel_rows": int(x_dev["DAYS_EMPLOYED_ANOMALY"].sum()) if "DAYS_EMPLOYED_ANOMALY" in x_dev else 0,
+                "employment_sentinel_policy": "derive DAYS_EMPLOYED_ANOMALY and set model DAYS_EMPLOYED to missing; raw R2 source files remain unchanged",
                 "historical_aggregate_features_used": False,
                 "kaggle_test_used": False,
                 "point_in_time_status": "application_table_only_timing_not_independently_audited",
@@ -585,6 +632,12 @@ def main():
             "feature_integrity": {
                 "identifier_derived_columns_found": leaked,
                 "historical_aggregate_identifier_guard": True,
+                "employment_sentinel": {
+                    "value": 365243,
+                    "derived_flag": "DAYS_EMPLOYED_ANOMALY",
+                    "model_value": "DAYS_EMPLOYED set to missing for sentinel rows",
+                    "raw_data_modified": False,
+                },
                 "feature_groups": {
                     "external_source_scores": [
                         c for c in x_dev.columns if c.startswith("EXT_SOURCE")
@@ -610,6 +663,11 @@ def main():
                     "class_weight=balanced",
                 ],
                 "feature_family_ablations": True,
+                "feature_quality_filters": {
+                    "baseline": "remove constants using the training fold only",
+                    "missing_99_5": "remove features with >=99.5% missingness using the training fold only",
+                    "low_info_98": "remove constants and features with >=98% missingness and <=3 observed values using the training fold only",
+                },
             },
             "candidates": report_variants,
             "development_best_candidate_for_review_only": best_candidate,
