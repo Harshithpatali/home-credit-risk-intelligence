@@ -1,13 +1,10 @@
 name: Publish audited Streamlit inference bundle
 on:
   workflow_dispatch:
-  push:
+  workflow_run:
+    workflows: ["Home Credit — Phase 6 Clean Application Benchmark"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "dashboard/app.py"
-      - "dashboard/bundle_utils.py"
-      - "scripts/publish_streamlit_bundle.py"
-      - ".github/workflows/publish-streamlit-bundle.yml"
 permissions:
   contents: write
 concurrency:
@@ -15,6 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
