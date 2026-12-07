@@ -61,19 +61,23 @@ jobs:
           python - <<'PY'
           import os
           import boto3
-          key = "phase6/clean-application-benchmark/latest/phase6_clean_application_benchmark_report.json"
           client = boto3.client("s3", endpoint_url=os.environ["R2_ENDPOINT_URL"], region_name="auto")
-          head = client.head_object(Bucket=os.environ["R2_BUCKET"], Key=key)
-          if int(head.get("ContentLength", 0)) <= 0:
-              raise RuntimeError("Phase 6 report is missing or empty.")
-          print(f"PHASE6_REPORT_OK key={key} bytes={head['ContentLength']}")
+          required = [
+              "phase6/clean-application-benchmark/latest/phase6_clean_application_benchmark_report.json",
+              "phase6/clean-application-benchmark/latest/application_only_inference_bundle.joblib",
+          ]
+          for key in required:
+              head = client.head_object(Bucket=os.environ["R2_BUCKET"], Key=key)
+              if int(head.get("ContentLength", 0)) <= 0:
+                  raise RuntimeError(f"Phase 6 artifact is missing or empty: {key}")
+              print(f"PHASE6_ARTIFACT_OK key={key} bytes={head['ContentLength']}")
           PY
       - name: Publish compact benchmark report to GitHub for dashboard evidence
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add artifacts/phase6_clean_application_benchmark_report.json
+          git add artifacts/home_credit_inference_bundle.joblib artifacts/phase6_clean_application_benchmark_report.json
           if git diff --cached --quiet; then
             echo "Phase 6 report is already current."
           else
