@@ -34,7 +34,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r dashboard/requirements.txt boto3
           python -m pip install pytest
-      - name: Download and validate latest Phase 2F bundle
+      - name: Download and validate latest Phase 6 application-only bundle
         run: |
           mkdir -p artifacts
           python scripts/publish_streamlit_bundle.py
@@ -47,10 +47,10 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add artifacts/home_credit_inference_bundle.joblib artifacts/phase2f_finalisation_report.json
+          git add artifacts/home_credit_inference_bundle.joblib artifacts/phase6_clean_application_benchmark_report.json
           if git diff --cached --quiet; then
-            echo "Published bundle is already current."
+            echo "Published application-only bundle is already current."
           else
-            git commit -m "Publish audited Phase 2F Streamlit inference bundle"
+            git commit -m "Publish clean application-only Streamlit inference bundle"
             git push origin HEAD:main
           fi
