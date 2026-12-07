@@ -1,0 +1,108 @@
+"""Shared, schema-safe inference preparation for the Home Credit model."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+RATIO_FORMULAS = {
+    "CREDIT_TO_INCOME": ("AMT_CREDIT", "AMT_INCOME_TOTAL"),
+    "ANNUITY_TO_INCOME": ("AMT_ANNUITY", "AMT_INCOME_TOTAL"),
+    "CREDIT_TO_ANNUITY": ("AMT_CREDIT", "AMT_ANNUITY"),
+    "GOODS_TO_CREDIT": ("AMT_GOODS_PRICE", "AMT_CREDIT"),
+}
+
+
+def add_ratio_features(frame: pd.DataFrame, required_ratio_names: list[str]) -> pd.DataFrame:
+    """Recompute approved ratios from source columns when both inputs exist."""
+    data = frame.copy()
+    for name in required_ratio_names:
+        if name not in RATIO_FORMULAS:
+            raise ValueError(f"Unsupported engineered feature: {name}")
+        numerator, denominator = RATIO_FORMULAS[name]
+        if numerator in data.columns and denominator in data.columns:
+            den = pd.to_numeric(data[denominator], errors="coerce").replace(0, np.nan)
+            num = pd.to_numeric(data[numerator], errors="coerce")
+            data[name] = (num / den).replace([np.inf, -np.inf], np.nan)
+        elif name not in data.columns:
+            data[name] = np.nan
+    return data
+
+
+def prepare_features(frame: pd.DataFrame, bundle: dict) -> tuple[pd.DataFrame, list[str]]:
+    """Prepare an uploaded feature-engineered table against the exact bundle schema.
+
+    Applicant ID and TARGET are metadata and are never model inputs. Missing
+    model columns are rejected rather than silently imputed for every applicant;
+    null values inside correctly named columns remain valid pipeline inputs.
+    """
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError("Applicant input must be a pandas DataFrame.")
+    if frame.empty:
+        raise ValueError("The uploaded file contains no applicant rows.")
+    if not frame.columns.is_unique:
+        raise ValueError("The uploaded file contains duplicate column names.")
+
+    columns = [str(column) for column in bundle.get("feature_columns", [])]
+    if not columns or len(columns) != len(set(columns)):
+        raise ValueError("The model bundle has an empty or duplicated feature schema.")
+
+    data = frame.copy().drop(columns=["SK_ID_CURR", "TARGET"], errors="ignore")
+    data.columns = [str(column) for column in data.columns]
+    data = add_ratio_features(data, [str(name) for name in bundle.get("ratio_features", [])])
+
+    unexpected = sorted(set(data.columns) - set(columns))
+    if unexpected:
+        raise ValueError(
+            f"Unexpected input columns ({len(unexpected)}): {unexpected[:15]}. "
+            "Remove unrelated fields and upload the model's feature-engineered schema."
+        )
+
+    missing = [column for column in columns if column not in data.columns]
+    if missing:
+        raise ValueError(
+            f"Input is missing {len(missing)} of {len(columns)} required model features: "
+            f"{missing[:15]}. Download the populated sample or rebuild the feature-engineered CSV."
+        )
+
+    data = data.reindex(columns=columns)
+    for column in data.select_dtypes(include=["number"]).columns:
+        data[column] = data[column].replace([np.inf, -np.inf], np.nan)
+    return data, []
+
+
+def predict_probabilities(bundle: dict, frame: pd.DataFrame) -> np.ndarray:
+    """Return validated class-1 probabilities, applying the declared calibrator."""
+    model = bundle.get("model")
+    if model is None or not hasattr(model, "predict_proba"):
+        raise ValueError("Inference bundle does not contain a probability-capable model.")
+
+    raw_matrix = np.asarray(model.predict_proba(frame), dtype=float)
+    if raw_matrix.ndim != 2 or raw_matrix.shape[0] != len(frame) or raw_matrix.shape[1] != 2:
+        raise ValueError("Model predict_proba returned an unexpected shape.")
+
+    classes = getattr(model, "classes_", None)
+    if classes is not None:
+        matching = np.flatnonzero(np.asarray(classes) == 1)
+        if len(matching) != 1:
+            raise ValueError("Model classes do not contain exactly one positive class labelled 1.")
+        positive_index = int(matching[0])
+    else:
+        positive_index = 1
+    raw = raw_matrix[:, positive_index]
+
+    if bundle.get("calibration_method") == "sigmoid":
+        calibrator = bundle.get("calibrator")
+        if calibrator is None or not hasattr(calibrator, "predict_proba"):
+            raise ValueError("Sigmoid calibration is declared but calibrator is missing.")
+        clipped = np.clip(raw, 1e-6, 1 - 1e-6)
+        logits = np.log(clipped / (1 - clipped)).reshape(-1, 1)
+        calibrated = np.asarray(calibrator.predict_proba(logits), dtype=float)
+        if calibrated.ndim != 2 or calibrated.shape[0] != len(frame) or calibrated.shape[1] != 2:
+            raise ValueError("Calibrator predict_proba returned an unexpected shape.")
+        probabilities = calibrated[:, 1]
+    else:
+        probabilities = raw
+
+    if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
+        raise ValueError("Model produced non-finite or out-of-range probabilities.")
+    return probabilities
