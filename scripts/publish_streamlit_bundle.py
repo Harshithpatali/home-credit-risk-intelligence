@@ -1,4 +1,4 @@
-"""Download the verified latest Phase 2F bundle into the Streamlit app artifacts."""
+"""Download the verified latest Phase 6 application-only bundle into Streamlit artifacts."""
 from pathlib import Path
 import json
 import sys
