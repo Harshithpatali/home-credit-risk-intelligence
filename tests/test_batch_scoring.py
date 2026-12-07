@@ -133,6 +133,23 @@ def test_prepare_features_rejects_incomplete_or_unexpected_schema():
         prepare_features(pd.DataFrame({"A": [1], "B": [2], "C": [3]}), bundle)
 
 
+def test_prepare_features_allows_single_applicant_missing_keys_only_when_requested():
+    bundle = {"feature_columns": ["A", "B"], "ratio_features": []}
+    with pytest.raises(ValueError, match="missing 1 of 2 required"):
+        prepare_features(pd.DataFrame({"A": [1]}), bundle)
+    features, missing = prepare_features(
+        pd.DataFrame({"A": [1]}), bundle, allow_missing_columns=True
+    )
+    assert missing == ["B"]
+    assert features["B"].isna().all()
+
+
+def test_prepare_features_rejects_applicant_rows_with_no_usable_values():
+    bundle = {"feature_columns": ["A", "B"], "ratio_features": []}
+    with pytest.raises(ValueError, match="no usable feature values"):
+        prepare_features(pd.DataFrame({"A": [np.nan], "B": [np.nan]}), bundle)
+
+
 class DummyModel:
     classes_ = np.array([0, 1])
 
