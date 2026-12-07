@@ -98,6 +98,10 @@ GitHub stores source code, documentation and the small, reviewed inference bundl
 
 Check each Actions run's conclusion and R2 upload verification. A skipped or in-progress workflow is not a successful model run.
 
+## Phase 5 — temporal evaluation and responsible-use gate
+
+See [`docs/PHASE5_TEMPORAL_EVALUATION_AND_RESPONSIBLE_USE.md`](docs/PHASE5_TEMPORAL_EVALUATION_AND_RESPONSIBLE_USE.md) for the predeclared temporal split, outcome-maturity, calibration-transfer, subgroup stability, SHAP and proxy-feature governance protocol. **Temporal evaluation remains blocked**: the 2018 source does not provide a verified application timestamp, its historical aggregates are not proven point-in-time safe, and no compatible independent matured cohort is currently approved. Phase 3/4 remain development-only stratified validation; they must not be described as temporal or independent external validation. The Phase 4 workflow refreshes nested development-only evidence and the frozen development scorer, not a temporal holdout.
+
 ## Interpretation and responsible-use limitations
 
 This is a portfolio research demonstration, not a production credit-underwriting system. Historical competition data does not establish future performance, fairness, regulatory compliance or causal effects. Model probabilities may be uncalibrated unless a validated calibrator is included in the bundle. Threshold sensitivity is not a lending policy. Feature importance is not causal and is not a legally sufficient adverse-action reason. Do not use these outputs to make real lending, eligibility or pricing decisions.
