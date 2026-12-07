@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: home-credit-phase6-clean-benchmark
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   clean-application-benchmark:
