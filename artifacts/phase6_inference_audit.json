@@ -1,0 +1,1072 @@
+{
+  "audit_created_at_utc": "2026-12-07T17:01:30.694095+00:00",
+  "status": "passed",
+  "bundle": {
+    "file": "home_credit_inference_bundle.joblib",
+    "sha256": "378e11ebeff2e23e104a91500502b4ce774b0df2ea90e3b92b9c22c801f89ac3",
+    "model_type": "lightgbm",
+    "candidate": "lgbm_application_all",
+    "feature_count": 125,
+    "calibration_method": "sigmoid",
+    "status": "portfolio_demo_not_approved_for_lending",
+    "point_in_time_status": "application_table_only_timing_not_independently_audited"
+  },
+  "inference_smoke_test": {
+    "status": "passed",
+    "fixture_source": "deterministic synthetic schema-complete cases; not real applicants",
+    "rows": 3,
+    "prepared_feature_count": 125,
+    "missing_required_columns": [],
+    "raw_probability_min": 0.019190048518993374,
+    "raw_probability_max": 0.267070093851592,
+    "calibrated_probability_min": 0.01906367761559075,
+    "calibrated_probability_max": 0.2705734774903185,
+    "calibrated_probabilities": [
+      {
+        "case": "synthetic_case_1",
+        "probability": 0.03699675493737012
+      },
+      {
+        "case": "synthetic_case_2",
+        "probability": 0.2705734774903185
+      },
+      {
+        "case": "synthetic_case_3",
+        "probability": 0.01906367761559075
+      }
+    ],
+    "sentinel_case_exercised": true
+  },
+  "feature_importance": {
+    "method": "LightGBM gain and split importance; one-hot levels aggregated to source field",
+    "raw_feature_count": 125,
+    "transformed_feature_count": 316,
+    "total_gain": 435988.4104109891,
+    "total_split": 19323,
+    "top_20_by_gain": [
+      {
+        "feature": "EXT_SOURCE_3",
+        "gain": 90874.44504094124,
+        "gain_share_pct": 20.843316673321084,
+        "split": 1020,
+        "split_share_pct": 5.2786834342493405
+      },
+      {
+        "feature": "EXT_SOURCE_2",
+        "gain": 86078.23315805197,
+        "gain_share_pct": 19.743238834470258,
+        "split": 878,
+        "split_share_pct": 4.543807897324432
+      },
+      {
+        "feature": "CREDIT_TO_ANNUITY",
+        "gain": 35804.55847883597,
+        "gain_share_pct": 8.212272992551437,
+        "split": 1620,
+        "split_share_pct": 8.383791336748953
+      },
+      {
+        "feature": "EXT_SOURCE_1",
+        "gain": 28458.85295857489,
+        "gain_share_pct": 6.527433362677658,
+        "split": 955,
+        "split_share_pct": 4.942296744811882
+      },
+      {
+        "feature": "GOODS_TO_CREDIT",
+        "gain": 17343.898048758507,
+        "gain_share_pct": 3.978064011474318,
+        "split": 676,
+        "split_share_pct": 3.4984215701495627
+      },
+      {
+        "feature": "DAYS_BIRTH",
+        "gain": 14852.86594736576,
+        "gain_share_pct": 3.4067111860529846,
+        "split": 909,
+        "split_share_pct": 4.704238472286912
+      },
+      {
+        "feature": "DAYS_EMPLOYED",
+        "gain": 14177.48259267211,
+        "gain_share_pct": 3.2518026291817153,
+        "split": 693,
+        "split_share_pct": 3.5863996273870518
+      },
+      {
+        "feature": "AMT_ANNUITY",
+        "gain": 8274.917420119047,
+        "gain_share_pct": 1.897967290533849,
+        "split": 566,
+        "split_share_pct": 2.929151788024634
+      },
+      {
+        "feature": "DAYS_ID_PUBLISH",
+        "gain": 7626.843086540699,
+        "gain_share_pct": 1.7493224371150542,
+        "split": 681,
+        "split_share_pct": 3.5242974693370597
+      },
+      {
+        "feature": "NAME_EDUCATION_TYPE",
+        "gain": 7483.058581113815,
+        "gain_share_pct": 1.716343462905317,
+        "split": 181,
+        "split_share_pct": 0.9367075505873829
+      },
+      {
+        "feature": "CODE_GENDER",
+        "gain": 7442.298910737038,
+        "gain_share_pct": 1.706994666147542,
+        "split": 184,
+        "split_share_pct": 0.952233090099881
+      },
+      {
+        "feature": "AMT_GOODS_PRICE",
+        "gain": 6857.823572009802,
+        "gain_share_pct": 1.57293712590782,
+        "split": 424,
+        "split_share_pct": 2.194276251099726
+      },
+      {
+        "feature": "DAYS_LAST_PHONE_CHANGE",
+        "gain": 6287.602529212832,
+        "gain_share_pct": 1.4421490065035807,
+        "split": 661,
+        "split_share_pct": 3.4207938725870726
+      },
+      {
+        "feature": "DAYS_REGISTRATION",
+        "gain": 5747.857502579689,
+        "gain_share_pct": 1.3183509848716874,
+        "split": 621,
+        "split_share_pct": 3.2137866790870984
+      },
+      {
+        "feature": "ANNUITY_TO_INCOME",
+        "gain": 5121.034319698811,
+        "gain_share_pct": 1.1745803781507433,
+        "split": 493,
+        "split_share_pct": 2.551363659887181
+      },
+      {
+        "feature": "AMT_CREDIT",
+        "gain": 4752.301142334938,
+        "gain_share_pct": 1.090006300363611,
+        "split": 400,
+        "split_share_pct": 2.070071934999741
+      },
+      {
+        "feature": "OWN_CAR_AGE",
+        "gain": 4563.577139377594,
+        "gain_share_pct": 1.0467198279595757,
+        "split": 249,
+        "split_share_pct": 1.2886197795373389
+      },
+      {
+        "feature": "ORGANIZATION_TYPE",
+        "gain": 4401.895834207535,
+        "gain_share_pct": 1.0096359740521637,
+        "split": 466,
+        "split_share_pct": 2.4116338042746985
+      },
+      {
+        "feature": "CREDIT_TO_INCOME",
+        "gain": 4089.682179272175,
+        "gain_share_pct": 0.9380254340744959,
+        "split": 418,
+        "split_share_pct": 2.1632251720747298
+      },
+      {
+        "feature": "REGION_POPULATION_RELATIVE",
+        "gain": 3798.76607131958,
+        "gain_share_pct": 0.8712997824273891,
+        "split": 441,
+        "split_share_pct": 2.282254308337215
+      }
+    ],
+    "all_features_by_gain": [
+      {
+        "feature": "EXT_SOURCE_3",
+        "gain": 90874.44504094124,
+        "gain_share_pct": 20.843316673321084,
+        "split": 1020,
+        "split_share_pct": 5.2786834342493405
+      },
+      {
+        "feature": "EXT_SOURCE_2",
+        "gain": 86078.23315805197,
+        "gain_share_pct": 19.743238834470258,
+        "split": 878,
+        "split_share_pct": 4.543807897324432
+      },
+      {
+        "feature": "CREDIT_TO_ANNUITY",
+        "gain": 35804.55847883597,
+        "gain_share_pct": 8.212272992551437,
+        "split": 1620,
+        "split_share_pct": 8.383791336748953
+      },
+      {
+        "feature": "EXT_SOURCE_1",
+        "gain": 28458.85295857489,
+        "gain_share_pct": 6.527433362677658,
+        "split": 955,
+        "split_share_pct": 4.942296744811882
+      },
+      {
+        "feature": "GOODS_TO_CREDIT",
+        "gain": 17343.898048758507,
+        "gain_share_pct": 3.978064011474318,
+        "split": 676,
+        "split_share_pct": 3.4984215701495627
+      },
+      {
+        "feature": "DAYS_BIRTH",
+        "gain": 14852.86594736576,
+        "gain_share_pct": 3.4067111860529846,
+        "split": 909,
+        "split_share_pct": 4.704238472286912
+      },
+      {
+        "feature": "DAYS_EMPLOYED",
+        "gain": 14177.48259267211,
+        "gain_share_pct": 3.2518026291817153,
+        "split": 693,
+        "split_share_pct": 3.5863996273870518
+      },
+      {
+        "feature": "AMT_ANNUITY",
+        "gain": 8274.917420119047,
+        "gain_share_pct": 1.897967290533849,
+        "split": 566,
+        "split_share_pct": 2.929151788024634
+      },
+      {
+        "feature": "DAYS_ID_PUBLISH",
+        "gain": 7626.843086540699,
+        "gain_share_pct": 1.7493224371150542,
+        "split": 681,
+        "split_share_pct": 3.5242974693370597
+      },
+      {
+        "feature": "NAME_EDUCATION_TYPE",
+        "gain": 7483.058581113815,
+        "gain_share_pct": 1.716343462905317,
+        "split": 181,
+        "split_share_pct": 0.9367075505873829
+      },
+      {
+        "feature": "CODE_GENDER",
+        "gain": 7442.298910737038,
+        "gain_share_pct": 1.706994666147542,
+        "split": 184,
+        "split_share_pct": 0.952233090099881
+      },
+      {
+        "feature": "AMT_GOODS_PRICE",
+        "gain": 6857.823572009802,
+        "gain_share_pct": 1.57293712590782,
+        "split": 424,
+        "split_share_pct": 2.194276251099726
+      },
+      {
+        "feature": "DAYS_LAST_PHONE_CHANGE",
+        "gain": 6287.602529212832,
+        "gain_share_pct": 1.4421490065035807,
+        "split": 661,
+        "split_share_pct": 3.4207938725870726
+      },
+      {
+        "feature": "DAYS_REGISTRATION",
+        "gain": 5747.857502579689,
+        "gain_share_pct": 1.3183509848716874,
+        "split": 621,
+        "split_share_pct": 3.2137866790870984
+      },
+      {
+        "feature": "ANNUITY_TO_INCOME",
+        "gain": 5121.034319698811,
+        "gain_share_pct": 1.1745803781507433,
+        "split": 493,
+        "split_share_pct": 2.551363659887181
+      },
+      {
+        "feature": "AMT_CREDIT",
+        "gain": 4752.301142334938,
+        "gain_share_pct": 1.090006300363611,
+        "split": 400,
+        "split_share_pct": 2.070071934999741
+      },
+      {
+        "feature": "OWN_CAR_AGE",
+        "gain": 4563.577139377594,
+        "gain_share_pct": 1.0467198279595757,
+        "split": 249,
+        "split_share_pct": 1.2886197795373389
+      },
+      {
+        "feature": "ORGANIZATION_TYPE",
+        "gain": 4401.895834207535,
+        "gain_share_pct": 1.0096359740521637,
+        "split": 466,
+        "split_share_pct": 2.4116338042746985
+      },
+      {
+        "feature": "CREDIT_TO_INCOME",
+        "gain": 4089.682179272175,
+        "gain_share_pct": 0.9380254340744959,
+        "split": 418,
+        "split_share_pct": 2.1632251720747298
+      },
+      {
+        "feature": "REGION_POPULATION_RELATIVE",
+        "gain": 3798.76607131958,
+        "gain_share_pct": 0.8712997824273891,
+        "split": 441,
+        "split_share_pct": 2.282254308337215
+      },
+      {
+        "feature": "AMT_REQ_CREDIT_BUREAU_HOUR",
+        "gain": 2989.028649330139,
+        "gain_share_pct": 0.6855752533679736,
+        "split": 87,
+        "split_share_pct": 0.4502406458624437
+      },
+      {
+        "feature": "AMT_INCOME_TOTAL",
+        "gain": 2858.0942528247833,
+        "gain_share_pct": 0.6555436301920435,
+        "split": 340,
+        "split_share_pct": 1.75956114474978
+      },
+      {
+        "feature": "NAME_FAMILY_STATUS",
+        "gain": 2801.5080304145813,
+        "gain_share_pct": 0.6425647938149801,
+        "split": 212,
+        "split_share_pct": 1.097138125549863
+      },
+      {
+        "feature": "OCCUPATION_TYPE",
+        "gain": 2648.1601283550262,
+        "gain_share_pct": 0.6073923217038522,
+        "split": 237,
+        "split_share_pct": 1.2265176214873468
+      },
+      {
+        "feature": "NAME_INCOME_TYPE",
+        "gain": 2553.645782470703,
+        "gain_share_pct": 0.5857141431955685,
+        "split": 90,
+        "split_share_pct": 0.4657661853749418
+      },
+      {
+        "feature": "FLAG_DOCUMENT_3",
+        "gain": 2499.349814414978,
+        "gain_share_pct": 0.5732606084778583,
+        "split": 91,
+        "split_share_pct": 0.4709413652124411
+      },
+      {
+        "feature": "HOUR_APPR_PROCESS_START",
+        "gain": 2176.1987960338593,
+        "gain_share_pct": 0.4991414322189075,
+        "split": 265,
+        "split_share_pct": 1.3714226569373287
+      },
+      {
+        "feature": "REGION_RATING_CLIENT_W_CITY",
+        "gain": 1953.8645663261414,
+        "gain_share_pct": 0.44814598729454996,
+        "split": 104,
+        "split_share_pct": 0.5382187030999327
+      },
+      {
+        "feature": "AMT_REQ_CREDIT_BUREAU_YEAR",
+        "gain": 1878.8270001411438,
+        "gain_share_pct": 0.4309350788407535,
+        "split": 196,
+        "split_share_pct": 1.0143352481498733
+      },
+      {
+        "feature": "DEF_30_CNT_SOCIAL_CIRCLE",
+        "gain": 1786.3675429821014,
+        "gain_share_pct": 0.4097282176143543,
+        "split": 85,
+        "split_share_pct": 0.439890286187445
+      },
+      {
+        "feature": "TOTALAREA_MODE",
+        "gain": 1686.579641342163,
+        "gain_share_pct": 0.38684047581730235,
+        "split": 184,
+        "split_share_pct": 0.952233090099881
+      },
+      {
+        "feature": "FLAG_WORK_PHONE",
+        "gain": 1564.0249228477478,
+        "gain_share_pct": 0.3587308482290626,
+        "split": 91,
+        "split_share_pct": 0.4709413652124411
+      },
+      {
+        "feature": "FLAG_OWN_CAR",
+        "gain": 1475.97234749794,
+        "gain_share_pct": 0.33853476657936826,
+        "split": 63,
+        "split_share_pct": 0.3260363297624592
+      },
+      {
+        "feature": "WEEKDAY_APPR_PROCESS_START",
+        "gain": 1448.4292480945587,
+        "gain_share_pct": 0.3322173740189978,
+        "split": 175,
+        "split_share_pct": 0.9056564715623868
+      },
+      {
+        "feature": "NAME_CONTRACT_TYPE",
+        "gain": 1261.1266560554504,
+        "gain_share_pct": 0.28925692195960806,
+        "split": 64,
+        "split_share_pct": 0.3312115095999586
+      },
+      {
+        "feature": "DEF_60_CNT_SOCIAL_CIRCLE",
+        "gain": 1221.3647935390472,
+        "gain_share_pct": 0.2801369862991805,
+        "split": 78,
+        "split_share_pct": 0.40366402732494955
+      },
+      {
+        "feature": "LIVINGAREA_MODE",
+        "gain": 1176.3558523654938,
+        "gain_share_pct": 0.26981356024041775,
+        "split": 133,
+        "split_share_pct": 0.688298918387414
+      },
+      {
+        "feature": "LANDAREA_AVG",
+        "gain": 1125.1580066680908,
+        "gain_share_pct": 0.25807062293409333,
+        "split": 138,
+        "split_share_pct": 0.7141748175749107
+      },
+      {
+        "feature": "YEARS_BEGINEXPLUATATION_MEDI",
+        "gain": 1121.8790128231049,
+        "gain_share_pct": 0.25731854013402644,
+        "split": 114,
+        "split_share_pct": 0.5899705014749262
+      },
+      {
+        "feature": "OBS_60_CNT_SOCIAL_CIRCLE",
+        "gain": 1102.464642882347,
+        "gain_share_pct": 0.2528655846248521,
+        "split": 128,
+        "split_share_pct": 0.6624230191999172
+      },
+      {
+        "feature": "AMT_REQ_CREDIT_BUREAU_QRT",
+        "gain": 1091.1892800331116,
+        "gain_share_pct": 0.2502794234838698,
+        "split": 101,
+        "split_share_pct": 0.5226931635874347
+      },
+      {
+        "feature": "REG_CITY_NOT_LIVE_CITY",
+        "gain": 1056.0323314666748,
+        "gain_share_pct": 0.24221568882328656,
+        "split": 59,
+        "split_share_pct": 0.3053356104124618
+      },
+      {
+        "feature": "NONLIVINGAREA_AVG",
+        "gain": 1048.6339608430862,
+        "gain_share_pct": 0.2405187697201814,
+        "split": 134,
+        "split_share_pct": 0.6934740982249133
+      },
+      {
+        "feature": "LANDAREA_MODE",
+        "gain": 1032.6603679656982,
+        "gain_share_pct": 0.236855004240193,
+        "split": 123,
+        "split_share_pct": 0.6365471200124204
+      },
+      {
+        "feature": "NONLIVINGAREA_MODE",
+        "gain": 1006.8346827030182,
+        "gain_share_pct": 0.23093152447651413,
+        "split": 125,
+        "split_share_pct": 0.6468974796874192
+      },
+      {
+        "feature": "APARTMENTS_MODE",
+        "gain": 1006.5990087985992,
+        "gain_share_pct": 0.2308774693918396,
+        "split": 117,
+        "split_share_pct": 0.6054960409874243
+      },
+      {
+        "feature": "OBS_30_CNT_SOCIAL_CIRCLE",
+        "gain": 974.065850019455,
+        "gain_share_pct": 0.22341553737661088,
+        "split": 119,
+        "split_share_pct": 0.615846400662423
+      },
+      {
+        "feature": "YEARS_BEGINEXPLUATATION_AVG",
+        "gain": 964.629412651062,
+        "gain_share_pct": 0.22125115934658537,
+        "split": 103,
+        "split_share_pct": 0.5330435232624333
+      },
+      {
+        "feature": "BASEMENTAREA_MEDI",
+        "gain": 941.0062319040298,
+        "gain_share_pct": 0.21583285459743767,
+        "split": 100,
+        "split_share_pct": 0.5175179837499353
+      },
+      {
+        "feature": "BASEMENTAREA_MODE",
+        "gain": 927.0278828144073,
+        "gain_share_pct": 0.21262672600414648,
+        "split": 113,
+        "split_share_pct": 0.5847953216374269
+      },
+      {
+        "feature": "BASEMENTAREA_AVG",
+        "gain": 902.0930707454681,
+        "gain_share_pct": 0.20690758038616222,
+        "split": 110,
+        "split_share_pct": 0.5692697821249288
+      },
+      {
+        "feature": "LIVINGAREA_MEDI",
+        "gain": 900.1213722229004,
+        "gain_share_pct": 0.2064553439332003,
+        "split": 88,
+        "split_share_pct": 0.4554158256999431
+      },
+      {
+        "feature": "APARTMENTS_AVG",
+        "gain": 884.0413419753313,
+        "gain_share_pct": 0.20276716556341037,
+        "split": 102,
+        "split_share_pct": 0.527868343424934
+      },
+      {
+        "feature": "COMMONAREA_MODE",
+        "gain": 865.4424822330475,
+        "gain_share_pct": 0.19850125864979506,
+        "split": 104,
+        "split_share_pct": 0.5382187030999327
+      },
+      {
+        "feature": "YEARS_BEGINEXPLUATATION_MODE",
+        "gain": 809.4608687758446,
+        "gain_share_pct": 0.1856610977371618,
+        "split": 91,
+        "split_share_pct": 0.4709413652124411
+      },
+      {
+        "feature": "LIVINGAREA_AVG",
+        "gain": 805.0860681533813,
+        "gain_share_pct": 0.18465767642641198,
+        "split": 88,
+        "split_share_pct": 0.4554158256999431
+      },
+      {
+        "feature": "NAME_HOUSING_TYPE",
+        "gain": 801.3360142707825,
+        "gain_share_pct": 0.18379754946132504,
+        "split": 98,
+        "split_share_pct": 0.5071676240749367
+      },
+      {
+        "feature": "NONLIVINGAREA_MEDI",
+        "gain": 789.2512176036835,
+        "gain_share_pct": 0.18102573342710818,
+        "split": 98,
+        "split_share_pct": 0.5071676240749367
+      },
+      {
+        "feature": "WALLSMATERIAL_MODE",
+        "gain": 769.2215387821198,
+        "gain_share_pct": 0.17643164827638536,
+        "split": 74,
+        "split_share_pct": 0.38296330797495215
+      },
+      {
+        "feature": "LANDAREA_MEDI",
+        "gain": 761.0062417984009,
+        "gain_share_pct": 0.17454735576136768,
+        "split": 86,
+        "split_share_pct": 0.44506546602494435
+      },
+      {
+        "feature": "LIVINGAPARTMENTS_AVG",
+        "gain": 752.5872254371643,
+        "gain_share_pct": 0.17261633737642934,
+        "split": 82,
+        "split_share_pct": 0.42436474667494695
+      },
+      {
+        "feature": "FLOORSMAX_AVG",
+        "gain": 750.8596429824829,
+        "gain_share_pct": 0.17222009233563734,
+        "split": 59,
+        "split_share_pct": 0.3053356104124618
+      },
+      {
+        "feature": "COMMONAREA_AVG",
+        "gain": 747.668550491333,
+        "gain_share_pct": 0.17148817093246477,
+        "split": 92,
+        "split_share_pct": 0.4761165450499405
+      },
+      {
+        "feature": "LIVINGAPARTMENTS_MODE",
+        "gain": 744.0484395027161,
+        "gain_share_pct": 0.17065784817567306,
+        "split": 92,
+        "split_share_pct": 0.4761165450499405
+      },
+      {
+        "feature": "CNT_FAM_MEMBERS",
+        "gain": 732.1524786949158,
+        "gain_share_pct": 0.16792934426966638,
+        "split": 84,
+        "split_share_pct": 0.43471510634994565
+      },
+      {
+        "feature": "APARTMENTS_MEDI",
+        "gain": 701.7077083587646,
+        "gain_share_pct": 0.16094641316205915,
+        "split": 88,
+        "split_share_pct": 0.4554158256999431
+      },
+      {
+        "feature": "COMMONAREA_MEDI",
+        "gain": 640.2074997425079,
+        "gain_share_pct": 0.1468404857686491,
+        "split": 81,
+        "split_share_pct": 0.4191895668374476
+      },
+      {
+        "feature": "YEARS_BUILD_AVG",
+        "gain": 594.6248872280121,
+        "gain_share_pct": 0.1363854802166605,
+        "split": 76,
+        "split_share_pct": 0.39331366764995085
+      },
+      {
+        "feature": "YEARS_BUILD_MODE",
+        "gain": 583.8686711788177,
+        "gain_share_pct": 0.13391839260782823,
+        "split": 69,
+        "split_share_pct": 0.3570874087874554
+      },
+      {
+        "feature": "NAME_TYPE_SUITE",
+        "gain": 551.4537255764008,
+        "gain_share_pct": 0.1264835744272576,
+        "split": 69,
+        "split_share_pct": 0.3570874087874554
+      },
+      {
+        "feature": "LIVINGAPARTMENTS_MEDI",
+        "gain": 508.35838198661804,
+        "gain_share_pct": 0.1165990585638294,
+        "split": 63,
+        "split_share_pct": 0.3260363297624592
+      },
+      {
+        "feature": "ENTRANCES_AVG",
+        "gain": 507.5040566921234,
+        "gain_share_pct": 0.11640310718666108,
+        "split": 57,
+        "split_share_pct": 0.2949852507374631
+      },
+      {
+        "feature": "ENTRANCES_MODE",
+        "gain": 463.48802947998047,
+        "gain_share_pct": 0.10630741974151757,
+        "split": 51,
+        "split_share_pct": 0.263934171712467
+      },
+      {
+        "feature": "ENTRANCES_MEDI",
+        "gain": 451.04696106910706,
+        "gain_share_pct": 0.10345388783245933,
+        "split": 48,
+        "split_share_pct": 0.24840863219996895
+      },
+      {
+        "feature": "NONLIVINGAPARTMENTS_AVG",
+        "gain": 434.0741686820984,
+        "gain_share_pct": 0.0995609420610318,
+        "split": 50,
+        "split_share_pct": 0.25875899187496765
+      },
+      {
+        "feature": "FLAG_OWN_REALTY",
+        "gain": 418.26211190223694,
+        "gain_share_pct": 0.09593422712956011,
+        "split": 56,
+        "split_share_pct": 0.2898100708999638
+      },
+      {
+        "feature": "REGION_RATING_CLIENT",
+        "gain": 404.0644962787628,
+        "gain_share_pct": 0.09267780671001487,
+        "split": 29,
+        "split_share_pct": 0.15008021528748125
+      },
+      {
+        "feature": "AMT_REQ_CREDIT_BUREAU_DAY",
+        "gain": 390.893431186676,
+        "gain_share_pct": 0.08965683991879422,
+        "split": 18,
+        "split_share_pct": 0.09315323707498836
+      },
+      {
+        "feature": "CNT_CHILDREN",
+        "gain": 383.96571946144104,
+        "gain_share_pct": 0.08806787297384619,
+        "split": 55,
+        "split_share_pct": 0.2846348910624644
+      },
+      {
+        "feature": "FLOORSMIN_AVG",
+        "gain": 355.7905716896057,
+        "gain_share_pct": 0.08160551133783946,
+        "split": 45,
+        "split_share_pct": 0.2328830926874709
+      },
+      {
+        "feature": "AMT_REQ_CREDIT_BUREAU_WEEK",
+        "gain": 325.6073899269104,
+        "gain_share_pct": 0.07468257920433553,
+        "split": 24,
+        "split_share_pct": 0.12420431609998447
+      },
+      {
+        "feature": "LIVE_CITY_NOT_WORK_CITY",
+        "gain": 324.1202301979065,
+        "gain_share_pct": 0.07434147845635877,
+        "split": 35,
+        "split_share_pct": 0.18113129431247735
+      },
+      {
+        "feature": "YEARS_BUILD_MEDI",
+        "gain": 312.6421298980713,
+        "gain_share_pct": 0.07170881666403836,
+        "split": 34,
+        "split_share_pct": 0.175956114474978
+      },
+      {
+        "feature": "AMT_REQ_CREDIT_BUREAU_MON",
+        "gain": 299.34246301651,
+        "gain_share_pct": 0.06865835326547595,
+        "split": 41,
+        "split_share_pct": 0.21218237333747347
+      },
+      {
+        "feature": "FLAG_PHONE",
+        "gain": 283.7099393606186,
+        "gain_share_pct": 0.065072816750605,
+        "split": 36,
+        "split_share_pct": 0.18630647414997673
+      },
+      {
+        "feature": "FLOORSMIN_MODE",
+        "gain": 247.44922828674316,
+        "gain_share_pct": 0.05675591882212707,
+        "split": 32,
+        "split_share_pct": 0.1656057547999793
+      },
+      {
+        "feature": "FONDKAPREMONT_MODE",
+        "gain": 240.93637895584106,
+        "gain_share_pct": 0.05526210633184488,
+        "split": 35,
+        "split_share_pct": 0.18113129431247735
+      },
+      {
+        "feature": "FLOORSMIN_MEDI",
+        "gain": 230.76397895812988,
+        "gain_share_pct": 0.05292892504656208,
+        "split": 28,
+        "split_share_pct": 0.1449050354499819
+      },
+      {
+        "feature": "NONLIVINGAPARTMENTS_MODE",
+        "gain": 227.28122973442078,
+        "gain_share_pct": 0.052130108119197875,
+        "split": 31,
+        "split_share_pct": 0.16043057496247995
+      },
+      {
+        "feature": "FLAG_DOCUMENT_16",
+        "gain": 222.2453408241272,
+        "gain_share_pct": 0.05097505702379228,
+        "split": 23,
+        "split_share_pct": 0.11902913626248512
+      },
+      {
+        "feature": "FLOORSMAX_MEDI",
+        "gain": 211.38714408874512,
+        "gain_share_pct": 0.0484845787275581,
+        "split": 13,
+        "split_share_pct": 0.06727733788749159
+      },
+      {
+        "feature": "ELEVATORS_AVG",
+        "gain": 203.19961881637573,
+        "gain_share_pct": 0.04660665604042719,
+        "split": 25,
+        "split_share_pct": 0.12937949593748382
+      },
+      {
+        "feature": "REG_CITY_NOT_WORK_CITY",
+        "gain": 194.2487998008728,
+        "gain_share_pct": 0.0445536613273188,
+        "split": 27,
+        "split_share_pct": 0.13972985561248252
+      },
+      {
+        "feature": "FLAG_DOCUMENT_18",
+        "gain": 191.64613914489746,
+        "gain_share_pct": 0.04395670494182178,
+        "split": 20,
+        "split_share_pct": 0.10350359674998706
+      },
+      {
+        "feature": "ELEVATORS_MEDI",
+        "gain": 162.93897914886475,
+        "gain_share_pct": 0.03737231890986932,
+        "split": 15,
+        "split_share_pct": 0.0776276975624903
+      },
+      {
+        "feature": "NONLIVINGAPARTMENTS_MEDI",
+        "gain": 160.30077028274536,
+        "gain_share_pct": 0.03676720904843231,
+        "split": 19,
+        "split_share_pct": 0.09832841691248771
+      },
+      {
+        "feature": "FLAG_DOCUMENT_8",
+        "gain": 147.07831954956055,
+        "gain_share_pct": 0.033734456246420776,
+        "split": 17,
+        "split_share_pct": 0.087978057237489
+      },
+      {
+        "feature": "FLOORSMAX_MODE",
+        "gain": 136.43292999267578,
+        "gain_share_pct": 0.03129278823353718,
+        "split": 16,
+        "split_share_pct": 0.08280287739998965
+      },
+      {
+        "feature": "FLAG_DOCUMENT_13",
+        "gain": 113.71811962127686,
+        "gain_share_pct": 0.026082830851875,
+        "split": 16,
+        "split_share_pct": 0.08280287739998965
+      },
+      {
+        "feature": "EMERGENCYSTATE_MODE",
+        "gain": 107.30562829971313,
+        "gain_share_pct": 0.02461203686551217,
+        "split": 15,
+        "split_share_pct": 0.0776276975624903
+      },
+      {
+        "feature": "FLAG_EMP_PHONE",
+        "gain": 104.20334005355835,
+        "gain_share_pct": 0.023900483949866918,
+        "split": 12,
+        "split_share_pct": 0.06210215804999224
+      },
+      {
+        "feature": "LIVE_REGION_NOT_WORK_REGION",
+        "gain": 102.71702814102173,
+        "gain_share_pct": 0.023559577660377355,
+        "split": 13,
+        "split_share_pct": 0.06727733788749159
+      },
+      {
+        "feature": "FLAG_EMAIL",
+        "gain": 96.86491918563843,
+        "gain_share_pct": 0.02221731515622805,
+        "split": 12,
+        "split_share_pct": 0.06210215804999224
+      },
+      {
+        "feature": "HOUSETYPE_MODE",
+        "gain": 95.73031997680664,
+        "gain_share_pct": 0.021957079062391922,
+        "split": 12,
+        "split_share_pct": 0.06210215804999224
+      },
+      {
+        "feature": "REG_REGION_NOT_WORK_REGION",
+        "gain": 72.85879015922546,
+        "gain_share_pct": 0.016711175898126363,
+        "split": 11,
+        "split_share_pct": 0.05692697821249289
+      },
+      {
+        "feature": "FLAG_DOCUMENT_6",
+        "gain": 71.50230073928833,
+        "gain_share_pct": 0.016400046201201984,
+        "split": 9,
+        "split_share_pct": 0.04657661853749418
+      },
+      {
+        "feature": "FLAG_DOCUMENT_14",
+        "gain": 66.73687934875488,
+        "gain_share_pct": 0.015307030589607798,
+        "split": 12,
+        "split_share_pct": 0.06210215804999224
+      },
+      {
+        "feature": "ELEVATORS_MODE",
+        "gain": 64.88519048690796,
+        "gain_share_pct": 0.01488232001987008,
+        "split": 7,
+        "split_share_pct": 0.036226258862495475
+      },
+      {
+        "feature": "DAYS_EMPLOYED_ANOMALY",
+        "gain": 41.41882014274597,
+        "gain_share_pct": 0.009499981915505985,
+        "split": 6,
+        "split_share_pct": 0.03105107902499612
+      },
+      {
+        "feature": "FLAG_DOCUMENT_5",
+        "gain": 39.33653950691223,
+        "gain_share_pct": 0.00902238191832467,
+        "split": 6,
+        "split_share_pct": 0.03105107902499612
+      },
+      {
+        "feature": "REG_REGION_NOT_LIVE_REGION",
+        "gain": 27.101789951324463,
+        "gain_share_pct": 0.00621617210553296,
+        "split": 5,
+        "split_share_pct": 0.025875899187496765
+      },
+      {
+        "feature": "FLAG_DOCUMENT_11",
+        "gain": 24.887230396270752,
+        "gain_share_pct": 0.005708232100208935,
+        "split": 4,
+        "split_share_pct": 0.020700719349997412
+      },
+      {
+        "feature": "FLAG_DOCUMENT_15",
+        "gain": 19.05232048034668,
+        "gain_share_pct": 0.004369914434740779,
+        "split": 4,
+        "split_share_pct": 0.020700719349997412
+      },
+      {
+        "feature": "FLAG_MOBIL",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_CONT_MOBILE",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_2",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_4",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_7",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_9",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_10",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_12",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_17",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_19",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_20",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      },
+      {
+        "feature": "FLAG_DOCUMENT_21",
+        "gain": 0.0,
+        "gain_share_pct": 0.0,
+        "split": 0,
+        "split_share_pct": 0.0
+      }
+    ],
+    "interpretation_note": "Importance is a model-dependence diagnostic, not a causal effect, fairness certification, or lending-policy justification."
+  },
+  "limitations": [
+    "Synthetic smoke cases verify the real model and calibration code path, not empirical predictive performance.",
+    "Application-only feature timing has not been independently audited.",
+    "This bundle is a portfolio demonstration and is not approved for lending decisions."
+  ]
+}
