@@ -56,5 +56,10 @@ jobs:
             fi
           done
 
+      - name: Compile and run regression tests before touching R2 data
+        run: |
+          python -m compileall -q scripts tests
+          pytest -q
+
       - name: Verify processed R2 data and engineer customer features
         run: python scripts/feature_engineering.py
