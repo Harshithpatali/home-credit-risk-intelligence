@@ -1,6 +1,7 @@
 import duckdb
 
 from scripts.feature_engineering import (
+    is_identifier_aggregate_feature,
     is_identifier_column,
     numeric_columns_to_aggregate,
 )
@@ -18,6 +19,14 @@ def test_identifier_detection_does_not_remove_legitimate_application_fields():
     assert not is_identifier_column("DAYS_ID_PUBLISH")
     assert not is_identifier_column("DAYS_BIRTH")
     assert not is_identifier_column("AMT_CREDIT")
+
+
+def test_identifier_derived_history_statistics_are_rejected():
+    assert is_identifier_aggregate_feature("credit_card_balance_sk_id_curr_1_mean")
+    assert is_identifier_aggregate_feature("installments_payments_sk_id_curr_min")
+    assert is_identifier_aggregate_feature("bureau_sk_id_bureau_2_max")
+    assert not is_identifier_aggregate_feature("bureau_amt_credit_mean")
+    assert not is_identifier_aggregate_feature("days_id_publish")
 
 
 def test_numeric_aggregate_selector_excludes_only_identifier_keys():
