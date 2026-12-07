@@ -152,7 +152,7 @@ def build_synthetic_smoke_cases(bundle: dict) -> pd.DataFrame:
             "AMT_INCOME_TOTAL": 90000.0, "AMT_CREDIT": 900000.0,
             "AMT_ANNUITY": 55000.0, "AMT_GOODS_PRICE": 800000.0,
             "CNT_CHILDREN": 1.0, "DAYS_BIRTH": -12500.0,
-            "DAYS_EMPLOYED": 365243.0, "DAYS_REGISTRATION": -1200.0,
+            "DAYS_EMPLOYED": 365243.0, "DAYS_EMPLOYED_ANOMALY": 1.0, "DAYS_REGISTRATION": -1200.0,
             "DAYS_ID_PUBLISH": -2500.0, "OWN_CAR_AGE": 10.0,
             "CNT_FAM_MEMBERS": 3.0, "REGION_POPULATION_RELATIVE": 0.01,
             "REGION_RATING_CLIENT": 3.0, "REGION_RATING_CLIENT_W_CITY": 3.0,
