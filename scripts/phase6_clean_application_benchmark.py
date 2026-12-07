@@ -527,14 +527,16 @@ def main():
                 feature_filter=spec.get("feature_filter", "baseline"),
             )
             evaluation_results[candidate] = result
+            selected_fold_counts = [
+                row["feature_count_after_filter"] for row in result["fold_metrics"]
+            ]
             report_variants[candidate] = {
                 "model_type": spec["model_type"],
                 "parameters": spec["parameters"],
                 "feature_filter": result["feature_filter"],
+                "feature_count": int(np.median(selected_fold_counts)),
                 "feature_count_before_filter": len(columns),
-                "feature_counts_after_filter_by_fold": [
-                    row["feature_count_after_filter"] for row in result["fold_metrics"]
-                ],
+                "feature_counts_after_filter_by_fold": selected_fold_counts,
                 "feature_columns_before_filter": columns,
                 "metrics": summarize_candidate(result),
                 "fold_metrics": result["fold_metrics"],
