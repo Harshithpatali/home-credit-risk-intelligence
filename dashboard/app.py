@@ -25,7 +25,8 @@ DISCLAIMER=("Portfolio research demonstration only. Scores are not lending decis
 
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
-from dashboard.batch_scoring import build_batch_results
+from dashboard.batch_scoring import build_batch_results, export_batch_results
+from dashboard.inference import prepare_features, predict_probabilities
 
 analytics = load_analytics()
 eda_data = analytics["eda"]
@@ -159,12 +160,6 @@ with metrics_tab:
             st.json(decision)
             st.write(phase2f_data.get("limitations",[]))
 
-RATIO_FORMULAS={
- "CREDIT_TO_INCOME":("AMT_CREDIT","AMT_INCOME_TOTAL"),
- "ANNUITY_TO_INCOME":("AMT_ANNUITY","AMT_INCOME_TOTAL"),
- "CREDIT_TO_ANNUITY":("AMT_CREDIT","AMT_ANNUITY"),
- "GOODS_TO_CREDIT":("AMT_GOODS_PRICE","AMT_CREDIT"),
-}
 st.markdown("""
 <style>
 .stApp {background:linear-gradient(135deg,#0b1220 0%,#101a2b 55%,#111827 100%);color:#e5edf7;}
@@ -182,41 +177,6 @@ def load_bundle(bundle_path:str,report_path:str,bundle_mtime:float):
   raise ValueError("Inference bundle has an unexpected structure.")
  p=Path(report_path)
  return bundle,json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
-
-def add_ratio_features(frame:pd.DataFrame,required_ratio_names:list[str])->pd.DataFrame:
- data=frame.copy()
- for name in required_ratio_names:
-  if name not in RATIO_FORMULAS: raise ValueError(f"Unsupported engineered feature: {name}")
-  numerator,denominator=RATIO_FORMULAS[name]
-  if numerator in data and denominator in data:
-   den=pd.to_numeric(data[denominator],errors="coerce").replace(0,np.nan)
-   data[name]=pd.to_numeric(data[numerator],errors="coerce")/den
-   data[name]=data[name].replace([np.inf,-np.inf],np.nan)
-  elif name not in data: data[name]=np.nan
- return data
-
-def prepare_features(frame:pd.DataFrame,bundle:dict):
- columns=[str(c) for c in bundle["feature_columns"]]
- data=frame.copy().drop(columns=["SK_ID_CURR","TARGET"],errors="ignore")
- data=add_ratio_features(data,[str(c) for c in bundle.get("ratio_features",[])])
- unexpected=sorted(set(data.columns)-set(columns))
- if unexpected: raise ValueError(f"Unexpected input columns: {unexpected[:20]}")
- missing=[c for c in columns if c not in data.columns]
- for c in missing: data[c]=np.nan
- data=data.reindex(columns=columns)
- for c in data.select_dtypes(include=["number"]).columns:
-  data[c]=data[c].replace([np.inf,-np.inf],np.nan)
- return data,missing
-
-def predict_probabilities(bundle:dict,frame:pd.DataFrame):
- raw=np.asarray(bundle["model"].predict_proba(frame))[:,1]
- if bundle.get("calibration_method")=="sigmoid":
-  calibrator=bundle.get("calibrator")
-  if calibrator is None: raise ValueError("Sigmoid calibration declared but calibrator is missing.")
-  clipped=np.clip(raw,1e-6,1-1e-6)
-  logits=np.log(clipped/(1-clipped)).reshape(-1,1)
-  return np.asarray(calibrator.predict_proba(logits))[:,1]
- return raw
 
 if not BUNDLE_PATH.exists():
  st.info("**Audited model bundle not published yet.** Run the bundle publishing workflow after reviewing the Phase 2F report.")
@@ -260,7 +220,7 @@ with single_tab:
   except Exception as exc: st.error(f"Could not score this applicant: {exc}")
 with batch_tab:
  st.subheader("Batch scoring")
- st.caption(f"Upload a feature-engineered applicant CSV. The model expects {len(feature_columns)} input features. Include SK_ID_CURR to identify each customer. Results show predicted probabilities, not predicted class labels.")
+ st.caption(f"Upload a feature-engineered applicant CSV with the exact {len(feature_columns)}-feature model schema. Include SK_ID_CURR to identify each customer. The app never displays a predicted 0/1 class label.")
  csv_template=pd.DataFrame(columns=["SK_ID_CURR",*feature_columns]).to_csv(index=False)
  st.download_button(f"Download blank customer ID + {len(feature_columns)}-feature template",
                     csv_template,"home_credit_batch_template.csv","text/csv")
@@ -268,8 +228,8 @@ with batch_tab:
  if sample_path.exists():
   st.download_button("Download populated 30-applicant sample CSV",
                      sample_path.read_bytes(),"home_credit_batch_scoring_30.csv","text/csv",
-                     help="A ready-to-score example with 30 applicants and the expected 461 columns.")
-  st.caption("Use the populated sample to test the scorer. The blank template contains only column headers; add applicant rows before uploading it.")
+                     help="A ready-to-score example with 30 applicants and all expected model fields.")
+  st.caption("The blank template contains headers only. Use the populated sample to test the scorer, or add real applicant rows to the blank template.")
  upload=st.file_uploader("Upload feature-engineered applicant CSV",type=["csv"],key="batch_upload")
  upload_digest=hashlib.sha256(upload.getvalue()).hexdigest() if upload is not None else None
  if upload is not None:
@@ -281,7 +241,7 @@ with batch_tab:
     data=pd.read_csv(upload)
     st.write(f"{len(data):,} applicants × {len(data.columns):,} uploaded columns")
     if len(data)==0:
-     st.error("This CSV has column headers but no applicant rows. It looks like the blank template. Add at least one applicant row beneath the header, or download the populated 30-applicant sample above.")
+     st.error("This CSV has column headers but no applicant rows. Add applicant rows before scoring.")
     elif len(data)>5000:
      st.error("For this free-tier demo, upload at most 5,000 rows.")
     elif st.button("Score uploaded applicants",type="primary",key="run_batch_scoring"):
@@ -304,47 +264,68 @@ with batch_tab:
 if upload is not None and st.session_state.get("batch_upload_digest")==upload_digest and "batch_results" in st.session_state:
  results=st.session_state["batch_results"]
  prepared=st.session_state["batch_features"]
- missing=st.session_state.get("batch_missing_features",[])
  run_id=int(st.session_state.get("batch_run_id",0))
- st.markdown("### Customer prediction results")
- if st.session_state.get("batch_source_name") and results["Customer ID"].astype(str).str.startswith("Row ").all():
-  st.warning("This upload has no SK_ID_CURR column. Row labels are shown instead of real customer IDs.")
- st.caption("Predicted probability is the model's estimated probability of payment difficulties (TARGET=1). No 0/1 predicted class label is displayed.")
- st.caption("Confidence proxy = max(p, 1 − p). It is a distance-from-50% score, not a statistical confidence interval or a measure of model uncertainty.")
- st.caption("Absolute probability band: Low <20%, Medium 20%–<50%, High ≥50%. This is a display-only band, not a validated lending threshold.")
- st.caption("Relative probability groups rank applicants within this upload: lower third, middle third and upper third. They do not change the model probabilities and are not absolute risk ratings.")
- top1,top2,top3=st.columns(3)
- top1.metric("Applicants scored",f"{len(results):,}")
- top2.metric("Upper relative third",f"{int((results['Relative probability group']=='Upper third').sum()):,}")
- top3.metric("Mean predicted probability",f"{results['Predicted probability'].mean():.2%}")
- count_chart=results["Relative probability group"].value_counts().reindex(["Lower third","Middle third","Upper third"],fill_value=0)
- st.bar_chart(count_chart.rename("Applicants"))
+ st.markdown("### Complete customer prediction results")
+ if results["Customer ID"].astype(str).str.startswith("Row ").all():
+  st.warning("This upload has no SK_ID_CURR column. Row numbers are shown instead of customer identifiers.")
 
- # Keep the downloadable CSV numeric so it can be reused for further analysis.
- export_results=results.drop(columns=["_row_index"]).copy()
- st.download_button("Download prediction results CSV",
-                    export_results.to_csv(index=False),
-                    "home_credit_batch_predictions.csv","text/csv",
-                    key=f"download_batch_results_{run_id}")
- category_tabs=st.tabs(["Lower relative third","Middle relative third","Upper relative third"])
- selected_row=None
- for category,tab in zip(["Lower third","Middle third","Upper third"],category_tabs):
-  with tab:
-   subset=results.loc[results["Relative probability group"]==category].copy()
-   st.write(f"{len(subset):,} customers")
-   if subset.empty:
-    st.info("No customers in this group.")
-   else:
-    table=subset.drop(columns=["_row_index"]).copy()
-    table["Predicted probability"]=table["Predicted probability"].map(lambda v:f"{v:.2%}")
-    table["Confidence proxy (%)"]=table["Confidence proxy (%)"].map(lambda v:f"{v:.1f}%")
-    event=st.dataframe(table,use_container_width=True,hide_index=True,
-                       on_select="rerun",selection_mode="single-row",
-                       key=f"batch_results_{run_id}_{category.lower()}")
-    if event.selection.rows:
-     selected_row=int(subset.iloc[int(event.selection.rows[0])]["_row_index"])
- if selected_row is not None:
+ st.caption("Predicted probability estimates the model's probability of payment difficulties (TARGET=1). It is not a guarantee, an approval decision, or a model-confidence estimate.")
+ st.caption("No confidence interval or applicant-level uncertainty estimate is produced by this model. The previous max(p, 1-p) display was removed because it was not statistical confidence.")
+ st.caption("Absolute probability bands (Low <20%, Medium 20%–<50%, High ≥50%) are display-only groupings, not validated lending thresholds. Relative thirds rank only the applicants in this upload.")
+
+ band_order=["Low","Medium","High"]
+ band_counts=results["Absolute probability band"].value_counts().reindex(band_order,fill_value=0)
+ relative_order=["Lower third","Middle third","Upper third"]
+ relative_counts=results["Relative probability group"].value_counts().reindex(relative_order,fill_value=0)
+ max_probability=float(results["Predicted probability"].max())
+ c1,c2,c3=st.columns(3)
+ c1.metric("Applicants scored",f"{len(results):,}")
+ c2.metric("Highest predicted probability",f"{max_probability:.2%}")
+ c3.metric("Applicants at or above 20%",f"{int((results['Predicted probability']>=0.20).sum()):,}")
+ left,right=st.columns(2)
+ with left:
+  st.markdown("**Absolute probability bands**")
+  st.bar_chart(band_counts.rename("Applicants"))
+ with right:
+  st.markdown("**Relative batch ranking**")
+  st.bar_chart(relative_counts.rename("Applicants"))
+ if max_probability<0.20:
+  st.info(f"No applicant in this upload reached the 20% display band. The highest model probability is {max_probability:.2%}; this does not mean the batch has zero risk.")
+
+ # One table always contains the entire batch. This removes group-tab CSV exports
+ # that previously made a partial group look like the complete prediction file.
+ export_results=export_batch_results(results)
+ st.download_button(
+  f"Download ALL {len(export_results):,} scored applicants (CSV)",
+  export_results.to_csv(index=False,float_format="%.10g"),
+  "home_credit_batch_predictions.csv",
+  "text/csv",
+  key=f"download_batch_results_{run_id}",
+  help="Exports every applicant in this upload, sorted from highest to lowest predicted probability."
+ )
+ st.caption("The table below shows every scored applicant, sorted from highest to lowest probability. Its table export also contains the complete batch.")
+ display_results=results.sort_values(
+  "Predicted probability",ascending=False,kind="mergesort"
+ ).reset_index(drop=True)
+ display_table=display_results.drop(columns=["_row_index"]).copy()
+ event=st.dataframe(
+  display_table,
+  use_container_width=True,
+  hide_index=True,
+  height=520,
+  on_select="rerun",
+  selection_mode="single-row",
+  key=f"all_batch_results_{run_id}",
+  column_config={
+   "Predicted probability":st.column_config.NumberColumn(
+    "Predicted probability",format="percent"
+   )
+  },
+ )
+ if event.selection.rows:
+  selected_row=int(display_results.iloc[int(event.selection.rows[0])]["_row_index"])
   st.session_state["batch_selected_row"]=selected_row
+
  selected_row=st.session_state.get("batch_selected_row")
  if selected_row is not None and 0<=int(selected_row)<len(results):
   i=int(selected_row)
@@ -353,10 +334,10 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
   st.subheader(f"Customer details: {row['Customer ID']}")
   m1,m2,m3=st.columns(3)
   m1.metric("Predicted probability",f"{row['Predicted probability']:.2%}")
-  m2.metric("Confidence proxy",f"{row['Confidence proxy (%)']:.1f}%")
+  m2.metric("Absolute probability band",str(row["Absolute probability band"]))
   m3.metric("Relative probability group",str(row["Relative probability group"]))
   st.markdown(f"**Full engineered feature vector ({prepared.shape[1]} features)**")
-  st.caption("Values are the uploaded engineered inputs before the model pipeline's fitted imputation step. Missing values are shown as null; the model applies its trained preprocessing internally.")
+  st.caption("Values are the uploaded engineered inputs before the model pipeline's fitted imputation step. Missing values inside valid feature columns are shown as null; the model applies its trained preprocessing internally.")
   feature_details=pd.DataFrame({
       "Feature":prepared.columns.astype(str),
       "Value":prepared.iloc[i].to_numpy()
@@ -369,9 +350,7 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
   st.download_button("Download this customer's full feature profile",
                      full_details.to_csv(index=False),
                      f"customer_{row['Customer ID']}_features.csv","text/csv",
-                     key=f"download_customer_features_{run_id}_{i}")
- if missing:
-  st.warning(f"{len(missing)} expected model feature columns were missing and supplied as null. Predictions from incomplete feature uploads may be less informative.")
+                     key=f"download_customer_features_{run_id}")
  st.info(DISCLAIMER)
 
 with evidence_tab:
