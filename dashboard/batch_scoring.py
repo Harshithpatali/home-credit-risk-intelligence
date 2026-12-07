@@ -92,8 +92,18 @@ def export_batch_results(results: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"Cannot export batch results; missing fields: {missing}")
     if results.empty:
         raise ValueError("Cannot export an empty prediction batch.")
-    if results["_row_index"].duplicated().any():
+    row_indices = pd.to_numeric(results["_row_index"], errors="coerce")
+    if row_indices.isna().any() or not np.isfinite(row_indices.to_numpy(dtype=float)).all():
+        raise ValueError("Batch results contain invalid source-row references.")
+    if not np.equal(row_indices.to_numpy(dtype=float), np.floor(row_indices.to_numpy(dtype=float))).all():
+        raise ValueError("Batch results contain non-integer source-row references.")
+    source_rows = row_indices.astype(int).to_numpy()
+    if len(np.unique(source_rows)) != len(source_rows):
         raise ValueError("Batch results contain duplicate source-row references.")
+    if set(source_rows.tolist()) != set(range(len(results))):
+        raise ValueError(
+            "Refusing to export a filtered or incomplete batch; every original applicant row must be present."
+        )
     return (
         results.sort_values("Predicted probability", ascending=False, kind="mergesort")
         .drop(columns=["_row_index"])
