@@ -26,6 +26,8 @@ The corrected feature builder:
 
 `DAYS_ID_PUBLISH` is retained: the exclusion is specific to actual identifier keys and their collision variants, not every feature whose name contains `ID`.
 
+The reviewed cleaning policy also governs the application employment sentinel: in the derived model input, `DAYS_EMPLOYED=365243` becomes missing and `DAYS_EMPLOYED_ANOMALY` preserves the sentinel indicator. Raw source tables and R2 Parquet are not rewritten by this modelling transformation. The same helper is used for training, single scoring and batch scoring.
+
 The feature-engineering workflow rebuilds `features/latest/features_train.parquet`, `features/latest/features_test.parquet` and `features/latest/feature_manifest.json` after the corrected code is pushed. Raw source objects are not modified.
 
 ## Phase 6 — clean application-only challenger benchmark
@@ -39,7 +41,7 @@ The benchmark uses only the application feature names declared by the feature ma
 - `GOODS_TO_CREDIT`
 
 The benchmark compares:
-- LightGBM with a shallow regularized configuration;
+- fold-local feature-quality sensitivities: remove features with at least 99.5% missingness, or remove constants plus features with at least 98% missingness and at most three observed values. Each filter is fitted using only that fold's training rows;- LightGBM with a shallow regularized configuration;
 - stronger LightGBM regularization;
 - a higher-capacity LightGBM configuration;
 - LightGBM with balanced class weights;
