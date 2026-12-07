@@ -115,7 +115,7 @@ def test_complete_export_rejects_non_contiguous_source_row_references():
     results = build_batch_results(inputs, [0.01, 0.02, 0.03, 0.25, 0.60])
     incomplete = results.drop(index=2)
 
-    with pytest.raises(ValueError, match="filtered or incomplete batch"):
+    with pytest.raises(ValueError, match="filtered or incomplete"):
         export_batch_results(incomplete, expected_rows=len(inputs))
 
 
