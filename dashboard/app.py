@@ -19,16 +19,21 @@ st.set_page_config(page_title="Home Credit | Risk Intelligence",page_icon="📊"
 
 ARTIFACT_DIR=ROOT/"artifacts"
 BUNDLE_PATH=ARTIFACT_DIR/"home_credit_inference_bundle.joblib"
-REPORT_PATH=ARTIFACT_DIR/"phase2f_finalisation_report.json"
-DISCLAIMER=("Portfolio research demonstration only. Historical aggregates are not yet proven point-in-time safe "
-            "and evaluation is development-only. Scores are not lending decisions, credit advice, "
-            "eligibility determinations, or regulatory adverse-action reasons.")
-APP_BUILD_ID="batch-export-integrity-2026-12-07-v2"
+REPORT_PATH=ARTIFACT_DIR/"phase6_clean_application_benchmark_report.json"
+PHASE6_REPORT_PATH=REPORT_PATH
+DISCLAIMER=("Application-table-only portfolio research demonstration. Application-field timing has not been independently "
+            "audited, and there is no independent temporal or external validation. Scores are not lending decisions, credit "
+            "advice, eligibility determinations, or regulatory adverse-action reasons.")
+APP_BUILD_ID="clean-application-only-scorer-2026-12-07-v1"
 
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
 from dashboard.batch_scoring import build_batch_results, export_batch_results
-from dashboard.inference import prepare_features, predict_probabilities
+from dashboard.inference import (
+    find_identifier_derived_features,
+    prepare_features,
+    predict_probabilities,
+)
 
 analytics = load_analytics()
 eda_data = analytics["eda"]
@@ -127,10 +132,40 @@ with cleaning_tab:
         st.caption("This dashboard presents audit evidence. It does not silently modify or delete raw records. Cleaning transformations remain versioned and are governed by docs/PHASE1_DATA_CLEANING_POLICY.md.")
 
 with metrics_tab:
-    st.subheader("Model performance and calibration")
-    if not phase2f_data:
-        st.info("Phase 2F model report snapshot is not published yet.")
+    st.subheader("Clean application-only model benchmark")
+    if not PHASE6_REPORT_PATH.exists():
+        st.info("The corrected application-only LightGBM/CatBoost benchmark has not been published yet. Run the corrected feature-engineering workflow followed by Phase 6.")
     else:
+        try:
+            phase6_report=json.loads(PHASE6_REPORT_PATH.read_text(encoding="utf-8"))
+            candidate_rows=[]
+            for candidate, evidence in phase6_report.get("candidates",{}).items():
+                raw=evidence.get("metrics",{}).get("raw",{})
+                calibrated=evidence.get("metrics",{}).get("sigmoid_crossfit",{})
+                candidate_rows.append({
+                    "Candidate":candidate,
+                    "Model":evidence.get("model_type","unknown"),
+                    "Features":evidence.get("feature_count",0),
+                    "PR-AUC":raw.get("pr_auc",{}).get("mean"),
+                    "ROC-AUC":raw.get("roc_auc",{}).get("mean"),
+                    "Brier":raw.get("brier",{}).get("mean"),
+                    "Log loss":raw.get("log_loss",{}).get("mean"),
+                    "Calibrated Brier":calibrated.get("brier",{}).get("mean"),
+                    "Calibrated log loss":calibrated.get("log_loss",{}).get("mean"),
+                })
+            if candidate_rows:
+                comparison=pd.DataFrame(candidate_rows).sort_values("PR-AUC",ascending=False)
+                st.write(f"**Development-best candidate:** {phase6_report.get('development_best_candidate_for_review_only','not reported')}")
+                st.dataframe(comparison,use_container_width=True,hide_index=True)
+                st.caption("Matched repeated stratified OOF on the development pool. These values compare candidates; they are not external or temporal validation.")
+            st.warning("Active scorer uses application-table fields only. Application-time availability has not been independently audited; no lending threshold is defined.")
+        except Exception as exc:
+            st.error(f"Phase 6 benchmark report could not be read: {type(exc).__name__}: {exc}")
+
+    with st.expander("Historical Phase 2F full-feature development evidence"):
+        if not phase2f_data:
+            st.info("Historical Phase 2F snapshot is not published.")
+        else:
         decision=phase2f_data.get("candidate_decision",{})
         cal=phase2f_data.get("calibration",{})
         selected=decision.get("selected","not reported")
@@ -188,10 +223,15 @@ try:
  feature_columns=[str(c) for c in bundle["feature_columns"]]
  if not feature_columns or len(feature_columns)!=len(set(feature_columns)): raise ValueError("Invalid feature schema.")
  if len(feature_columns)!=int(bundle.get("feature_count",len(feature_columns))): raise ValueError("Feature count does not match schema.")
+ contaminated=find_identifier_derived_features(feature_columns)
+ if contaminated:
+  raise ValueError(f"Scoring disabled: bundle includes identifier-derived features: {contaminated[:12]}")
+ if bundle.get("feature_scope")!="application_only" or bundle.get("uses_historical_aggregates") is not False:
+  raise ValueError("Scoring disabled: only the clean application-only portfolio bundle is accepted.")
 except Exception as exc:
  st.error(f"Model bundle could not be loaded: {type(exc).__name__}: {exc}")
  st.stop()
-model_name=f"LightGBM ({bundle.get('candidate','candidate')})"
+model_name=f"{str(bundle.get('model_type','lightgbm')).upper()} ({bundle.get('candidate','candidate')})"
 model_version=bundle.get("model_version","unversioned")
 calibration_method=bundle.get("calibration_method","raw")
 st.sidebar.header("Model bundle")
@@ -199,7 +239,8 @@ st.sidebar.write(f"**Model:** {model_name}")
 st.sidebar.write(f"**Version:** {model_version}")
 st.sidebar.write(f"**Features:** {len(feature_columns):,}")
 st.sidebar.write(f"**Calibration:** {calibration_method}")
-st.sidebar.caption("Loaded from this repository and cached in the Streamlit process.")
+st.sidebar.write(f"**Feature scope:** {bundle.get('feature_scope','unknown')}")
+st.sidebar.caption("Loaded from the verified application-only bundle and cached in the Streamlit process.")
 st.sidebar.caption(f"Dashboard build: {APP_BUILD_ID}")
 single_tab,batch_tab,evidence_tab=st.tabs(["Single customer","Batch scoring","Model evidence"])
 with single_tab:
@@ -375,11 +416,15 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
 with evidence_tab:
  st.subheader("Model validation evidence")
  st.write({"model_name":model_name,"model_version":model_version,"candidate":bundle.get("candidate"),
+  "model_type":bundle.get("model_type"),"feature_scope":bundle.get("feature_scope"),
+  "uses_historical_aggregates":bundle.get("uses_historical_aggregates"),
   "feature_count":len(feature_columns),"ratio_features":bundle.get("ratio_features",[]),
+  "categorical_features":bundle.get("categorical_columns",[]),
   "calibration_method":calibration_method,"decision_threshold":bundle.get("threshold"),
   "status":bundle.get("status"),"training_rows":bundle.get("training_rows"),
   "training_source_sha256":bundle.get("training_source_sha256"),
-  "point_in_time_status":"not_proven","external_evaluation_eligible":False})
+  "point_in_time_status":bundle.get("point_in_time_status"),
+  "external_evaluation_eligible":False})
  if report: st.json(report)
  else: st.info("Phase 2F validation report is not bundled.")
  st.caption("No lending threshold is defined. This is a portfolio research demonstration, not an underwriting tool.")
