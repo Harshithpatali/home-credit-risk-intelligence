@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   feature-engineering:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     name: Verify R2 and build customer-level features
     runs-on: ubuntu-latest
     timeout-minutes: 240
