@@ -77,7 +77,7 @@ def build_batch_results(
         "Customer ID": customer_ids,
         "Predicted probability": values,
         "Confidence proxy (%)": confidence,
-        "Risk category": risk_categories(values, low_cutoff, high_cutoff),
+        "Absolute probability band": risk_categories(values, low_cutoff, high_cutoff),
         "Relative probability group": relative_probability_groups(values),
         "_row_index": np.arange(len(inputs), dtype=int),
     })
