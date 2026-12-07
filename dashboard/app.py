@@ -1,4 +1,4 @@
-"""Streamlit-only Home Credit inference dashboard using the Phase 2F bundle."""
+"""Streamlit-only Home Credit inference dashboard using the audited Phase 6 bundle."""
 from __future__ import annotations
 import json
 import hashlib
@@ -217,7 +217,7 @@ def load_bundle(bundle_path:str,report_path:str,bundle_mtime:float):
  return bundle,json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 if not BUNDLE_PATH.exists():
- st.info("**Audited model bundle not published yet.** Run the bundle publishing workflow after reviewing the Phase 2F report.")
+ st.info("**Audited application-only model bundle not published yet.** Complete the Phase 6 benchmark and run the audited bundle publishing workflow.")
  st.stop()
 try:
  bundle,report=load_bundle(str(BUNDLE_PATH),str(REPORT_PATH),BUNDLE_PATH.stat().st_mtime)
@@ -440,5 +440,5 @@ with evidence_tab:
   "point_in_time_status":bundle.get("point_in_time_status"),
   "external_evaluation_eligible":False})
  if report: st.json(report)
- else: st.info("Phase 2F validation report is not bundled.")
+ else: st.info("Phase 6 benchmark evidence is not bundled; scoring should be reviewed against the published release report.")
  st.caption("No lending threshold is defined. This is a portfolio research demonstration, not an underwriting tool.")
