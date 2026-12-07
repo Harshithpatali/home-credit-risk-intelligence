@@ -20,7 +20,8 @@ st.set_page_config(page_title="Home Credit | Risk Intelligence",page_icon="📊"
 ARTIFACT_DIR=ROOT/"artifacts"
 BUNDLE_PATH=ARTIFACT_DIR/"home_credit_inference_bundle.joblib"
 REPORT_PATH=ARTIFACT_DIR/"phase2f_finalisation_report.json"
-DISCLAIMER=("Portfolio research demonstration only. Scores are not lending decisions, credit advice, "
+DISCLAIMER=("Portfolio research demonstration only. Historical aggregates are not yet proven point-in-time safe "
+            "and evaluation is development-only. Scores are not lending decisions, credit advice, "
             "eligibility determinations, or regulatory adverse-action reasons.")
 
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
@@ -277,6 +278,8 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
  st.caption("Predicted probability estimates the model's probability of payment difficulties (TARGET=1). It is not a guarantee, an approval decision, or a model-confidence estimate.")
  st.caption("No confidence interval or applicant-level uncertainty estimate is produced by this model. The previous max(p, 1-p) display was removed because it was not statistical confidence.")
  st.caption("Absolute probability bands (Low <20%, Medium 20%–<50%, High ≥50%) are display-only groupings, not validated lending thresholds. Relative thirds rank only the applicants in this upload.")
+ if eda_data.get("default_rate") is not None:
+  st.caption(f"Historical training-set payment-difficulty prevalence: {eda_data['default_rate']:.2%} across {int(eda_data.get('training_rows',0)):,} labelled applicants. This is context only; the uploaded batch has no observed outcomes.")
 
  band_order=["Low","Medium","High"]
  band_counts=results["Absolute probability band"].value_counts().reindex(band_order,fill_value=0)
@@ -296,6 +299,11 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
   st.bar_chart(relative_counts.rename("Applicants"))
  if max_probability<0.20:
   st.info(f"No applicant in this upload reached the 20% display band. The highest model probability is {max_probability:.2%}; this does not mean the batch has zero risk.")
+ row_missing_share=prepared.isna().mean(axis=1)
+ high_missing_rows=np.flatnonzero(row_missing_share.to_numpy()>0.70)
+ if len(high_missing_rows):
+  affected_ids=results.iloc[high_missing_rows]["Customer ID"].astype(str).tolist()
+  st.warning(f"{len(high_missing_rows)} applicants have more than 70% null model inputs. Review feature coverage for: {affected_ids[:10]}")
 
  # One table always contains the entire batch. This removes group-tab CSV exports
  # that previously made a partial group look like the complete prediction file.
@@ -364,7 +372,8 @@ with evidence_tab:
   "feature_count":len(feature_columns),"ratio_features":bundle.get("ratio_features",[]),
   "calibration_method":calibration_method,"decision_threshold":bundle.get("threshold"),
   "status":bundle.get("status"),"training_rows":bundle.get("training_rows"),
-  "training_source_sha256":bundle.get("training_source_sha256")})
+  "training_source_sha256":bundle.get("training_source_sha256"),
+  "point_in_time_status":"not_proven","external_evaluation_eligible":False})
  if report: st.json(report)
  else: st.info("Phase 2F validation report is not bundled.")
  st.caption("No lending threshold is defined. This is a portfolio research demonstration, not an underwriting tool.")
