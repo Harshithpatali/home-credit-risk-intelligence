@@ -100,6 +100,25 @@ def test_complete_export_contains_every_applicant_sorted_highest_first():
     assert round_trip["Predicted probability"].dtype.kind == "f"
 
 
+def test_complete_export_rejects_a_filtered_probability_group():
+    inputs = pd.DataFrame({"SK_ID_CURR": list(range(30))})
+    probabilities = np.linspace(0.01, 0.30, 30)
+    results = build_batch_results(inputs, probabilities)
+    low_only = results.loc[results["Absolute probability band"] == "Low"].copy()
+
+    with pytest.raises(ValueError, match="filtered or incomplete batch"):
+        export_batch_results(low_only)
+
+
+def test_complete_export_rejects_non_contiguous_source_row_references():
+    inputs = pd.DataFrame({"SK_ID_CURR": list(range(5))})
+    results = build_batch_results(inputs, [0.01, 0.02, 0.03, 0.25, 0.60])
+    incomplete = results.drop(index=2)
+
+    with pytest.raises(ValueError, match="filtered or incomplete batch"):
+        export_batch_results(incomplete)
+
+
 def test_build_batch_results_rejects_mismatched_rows_and_invalid_probabilities():
     with pytest.raises(ValueError, match="row count"):
         build_batch_results(pd.DataFrame({"x": [1]}), [0.1, 0.2])
