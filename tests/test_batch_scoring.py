@@ -2,7 +2,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dashboard.batch_scoring import build_batch_results, risk_categories
+from dashboard.batch_scoring import (
+    build_batch_results,
+    relative_probability_groups,
+    risk_categories,
+)
 
 
 def test_risk_categories_split_low_medium_high():
@@ -31,6 +35,22 @@ def test_uploaded_target_is_not_repeated_as_a_prediction_label():
 def test_batch_results_use_row_label_when_customer_id_is_missing():
     result = build_batch_results(pd.DataFrame({"x": [1, 2]}), [0.1, 0.9])
     assert result["Customer ID"].tolist() == ["Row 1", "Row 2"]
+
+
+def test_relative_probability_groups_rank_applicants_within_the_uploaded_batch():
+    result = relative_probability_groups(
+        [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09]
+    )
+    assert result.tolist() == [
+        "Lower third", "Lower third", "Lower third",
+        "Middle third", "Middle third", "Middle third",
+        "Upper third", "Upper third", "Upper third",
+    ]
+
+
+def test_relative_probability_groups_do_not_split_tied_probabilities():
+    result = relative_probability_groups([0.05, 0.05, 0.05])
+    assert result.tolist() == ["Middle third"] * 3
 
 
 def test_batch_results_reject_mismatched_rows_and_invalid_probability():
