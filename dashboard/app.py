@@ -309,7 +309,7 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
 
  # One table always contains the entire batch. This removes group-tab CSV exports
  # that previously made a partial group look like the complete prediction file.
- export_results=export_batch_results(results)
+ export_results=export_batch_results(results, expected_rows=len(prepared))
  if len(export_results) != len(prepared) or len(export_results) != len(results):
   st.error("Export integrity check failed: CSV row count does not match the applicants scored. Do not use this export.")
   st.stop()
