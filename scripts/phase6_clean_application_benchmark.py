@@ -16,7 +16,6 @@ from pathlib import Path
 import boto3
 import numpy as np
 import pandas as pd
-from catboost import CatBoostClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     average_precision_score,
@@ -227,6 +226,8 @@ def build_lightgbm(frame: pd.DataFrame, seed: int):
 
 
 def build_catboost(seed: int):
+    from catboost import CatBoostClassifier
+
     return CatBoostClassifier(
         iterations=650,
         depth=7,
@@ -344,7 +345,10 @@ def main():
             raise ValueError("Training applicant IDs must be non-null and unique.")
         if train["TARGET"].isna().any() or set(train["TARGET"].unique()) != {0, 1}:
             raise ValueError("TARGET must be complete and binary.")
-        leaked = [column for column in train.columns if is_identifier_feature(column)]
+        leaked = [
+            column for column in train.columns
+            if column not in {"SK_ID_CURR", "TARGET"} and is_identifier_feature(column)
+        ]
         if leaked:
             raise RuntimeError(
                 "Identifier-derived model fields remain in the engineered feature table: "
