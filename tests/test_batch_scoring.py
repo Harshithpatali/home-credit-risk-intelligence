@@ -19,7 +19,7 @@ def test_batch_results_include_id_probability_and_confidence_not_target_labels()
     result = build_batch_results(inputs, [0.10, 0.80])
     assert result["Customer ID"].tolist() == [1001, 1002]
     assert result["Predicted probability"].tolist() == pytest.approx([0.10, 0.80])
-    assert result["Risk category"].tolist() == ["Low", "High"]
+    assert result["Absolute probability band"].tolist() == ["Low", "High"]
     assert result["Confidence proxy (%)"].tolist() == pytest.approx([90.0, 80.0])
     assert result["_row_index"].tolist() == [0, 1]
     assert not any("TARGET" in column.upper() for column in result.columns)
