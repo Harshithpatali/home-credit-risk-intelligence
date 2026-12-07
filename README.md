@@ -10,7 +10,7 @@ A reproducible credit-risk modelling and decision-support research project built
 4. Calibration and decision-threshold audit (Phase 2D currently runs independently; no production promotion is implied).
 5. Streamlit Community Cloud dashboard with local Python inference. No FastAPI service or Render backend is required.
 
-The Streamlit app is at `dashboard/app.py`. It loads a fitted preprocessing + LightGBM pipeline from `artifacts/model.joblib`, reads its ordered feature schema from `artifacts/model_manifest.json`, and caches the model in the Streamlit process. It does not call R2 or an external prediction API when a user submits a score.
+The Streamlit app is at `dashboard/app.py`. It loads the reviewed Phase 2F inference bundle from `artifacts/home_credit_inference_bundle.joblib` and uses the bundle's ordered 460-feature schema and declared sigmoid calibrator locally. It does not call R2 or an external prediction API when a user submits a score.
 
 ## Analytics dashboards
 
@@ -36,7 +36,7 @@ Capacity points are 1%, 2%, 5%, 10% and 20% of applicants ranked by score. These
 
 Feature-family ablations are heuristic: matched columns are listed in the report so reviewers can verify the family mapping before interpreting results. Ablation differences are predictive associations, not causal feature effects.
 
-The current Home Credit application feature table does not establish an application-time/outcome-maturity timeline in the pipeline contract. A true temporal validation therefore remains unavailable until a dated, point-in-time cohort with matured outcomes is supplied. The prior Phase 1 random holdout has already been inspected and must not be described as untouched.
+**Important inference limitation:** the feature-engineering report explicitly sets `point_in_time_status: not_proven` and `external_evaluation_eligible: false`. Historical-table aggregates are not yet proven to be restricted to information available at each application decision time. A true temporal validation therefore remains unavailable until point-in-time feature construction and a dated, matured-outcome evaluation are completed. The prior Phase 1 random holdout has already been inspected and must not be described as untouched.
 
 Phase 2E outputs are written to private R2:
 - `phase2/evaluation/latest/phase2e_report.json`
@@ -54,6 +54,15 @@ The evaluation workflow is manually runnable from GitHub Actions: **Home Credit 
 - Threshold cost curves are exploratory policy sensitivities, not approved lending policy or unbiased operating-point estimates.
 
 Do not describe the candidate as production-approved. The dashboard must display the calibration state from the manifest and must not present a lending decision.
+
+## Batch scoring behavior
+
+- The Batch scoring table contains **every applicant from the current upload**, sorted by predicted probability from highest to lowest. There are no separate group tables whose built-in CSV download can accidentally export only a subset.
+- The dedicated **Download ALL N scored applicants (CSV)** action exports every row with numeric probability values; its row count matches the displayed batch.
+- Each result has an absolute probability band (Low <20%, Medium 20%–<50%, High ≥50%) and a relative ranking group (lower, middle or upper third within that upload). The absolute cutoffs are illustrative display bands, not validated operating thresholds; relative groups are not absolute risk levels.
+- The model does not estimate applicant-level uncertainty or confidence intervals. A former `max(p, 1-p)` field was removed because it is not a confidence measure.
+- The upload must contain all 460 expected feature columns. Missing feature columns and unexpected columns are rejected; null values inside an existing feature column are allowed and handled by the fitted model preprocessing. `SK_ID_CURR` must be present, non-null and unique when supplied.
+- The scoring output never includes the observed `TARGET` or a predicted 0/1 class label. The CSV contains customer ID, predicted probability, absolute probability band and relative batch group.
 
 ## Deploy to Streamlit Community Cloud
 
@@ -74,7 +83,7 @@ Place the following files under `artifacts/` only after the final model and cali
 - `model_report.json`: validation metrics, calibration evidence and limitations.
 - Optional `calibration.joblib`: a separately fitted calibrator, only when its fitting protocol is validated and the manifest declares `calibration_status: "cross_fitted_calibrator_attached"` and `calibrator_file: "calibration.joblib"`.
 
-The manifest feature order must match the fitted pipeline's training schema. The app rejects unexpected feature columns, supplies omitted expected columns as null for the pipeline's fitted imputers, and warns when columns are omitted. A raw, uncalibrated score is labelled as such. No decision threshold is shown unless explicitly declared in a later reviewed manifest.
+The bundle's 460 feature names and order must match the fitted model schema. The app rejects unexpected columns and missing required feature columns rather than silently filling an absent schema with nulls; genuine null values inside correctly named columns are passed to the fitted preprocessing pipeline. The app reports calibrated predicted probabilities, absolute display bands and within-upload relative thirds. It does not fabricate a confidence score or confidence interval. These bands are not lending thresholds or policy decisions.
 
 Only load joblib files generated by this project's trusted workflow. Joblib/pickle artifacts can execute code during loading; never load user-uploaded model files.
 
