@@ -41,16 +41,25 @@ def add_application_semantic_features(frame: pd.DataFrame) -> pd.DataFrame:
         return data
 
     employed = pd.to_numeric(data["DAYS_EMPLOYED"], errors="coerce")
-    sentinel = employed.eq(365243)
+    raw_sentinel = employed.eq(365243)
     flag_name = "DAYS_EMPLOYED_ANOMALY"
-    if flag_name in data.columns:
-        supplied = pd.to_numeric(data[flag_name], errors="coerce")
-        inconsistent = supplied.notna() & supplied.ne(sentinel.astype("int8"))
-        if inconsistent.any():
-            rows = np.flatnonzero(inconsistent.to_numpy())[:10].tolist()
-            raise ValueError(
-                f"{flag_name} conflicts with DAYS_EMPLOYED=365243 sentinel rows: {rows}"
-            )
+    supplied = (
+        pd.to_numeric(data[flag_name], errors="coerce")
+        if flag_name in data.columns
+        else pd.Series(np.nan, index=data.index, dtype=float)
+    )
+    invalid_flags = supplied.notna() & ~supplied.isin([0, 1])
+    contradictory_flags = (
+        (supplied.eq(0) & raw_sentinel)
+        | (supplied.eq(1) & employed.notna() & ~raw_sentinel)
+    )
+    inconsistent = invalid_flags | contradictory_flags
+    if inconsistent.any():
+        rows = np.flatnonzero(inconsistent.to_numpy())[:10].tolist()
+        raise ValueError(
+            f"{flag_name} conflicts with DAYS_EMPLOYED=365243 sentinel rows: {rows}"
+        )
+    sentinel = raw_sentinel | supplied.eq(1)
     data[flag_name] = sentinel.astype("int8")
     data["DAYS_EMPLOYED"] = employed.mask(sentinel)
     return data
