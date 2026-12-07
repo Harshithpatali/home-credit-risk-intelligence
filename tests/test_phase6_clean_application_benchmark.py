@@ -9,6 +9,7 @@ from scripts.phase6_clean_application_benchmark import (
     is_identifier_feature,
     make_feature_variants,
     prepare_catboost_frame,
+    select_development_candidates,
     select_feature_columns,
 )
 
@@ -126,6 +127,30 @@ def test_catboost_preparation_preserves_categorical_fields_and_numeric_nulls():
     ]
     assert pd.isna(prepared.loc[1, "AMT_CREDIT"])
     assert prepared["FLAG_OWN_CAR"].tolist() == [1, 0, 1]
+
+
+def test_diagnostic_ablations_cannot_become_automatic_scorer():
+    candidate_specs = {
+        "lgbm_full": {"promotion_eligible": True},
+        "catboost_full": {"promotion_eligible": True},
+        "without_proxy_fields": {"promotion_eligible": False},
+        "missingness_filter": {"promotion_eligible": False},
+    }
+    def report(score):
+        return {"metrics": {"raw": {"pr_auc": {"mean": score}}}}
+
+    reports = {
+        "lgbm_full": report(0.28),
+        "catboost_full": report(0.29),
+        "without_proxy_fields": report(0.35),
+        "missingness_filter": report(0.34),
+    }
+    selected, diagnostic_best, eligible = select_development_candidates(
+        candidate_specs, reports
+    )
+    assert selected == "catboost_full"
+    assert diagnostic_best == "without_proxy_fields"
+    assert set(eligible) == {"lgbm_full", "catboost_full"}
 
 
 def test_capacity_metrics_reports_fixed_review_capacity_without_thresholds():
