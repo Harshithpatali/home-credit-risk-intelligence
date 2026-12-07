@@ -443,7 +443,8 @@ def main():
                 "Feature-family ablations involving sensitive-adjacent or proxy fields are descriptive diagnostics, not fairness certification or a basis for automatic feature removal.",
             ],
         }
-        output = root / "phase6_clean_application_benchmark_report.json"
+        output = Path("artifacts/phase6_clean_application_benchmark_report.json")
+        output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
         for key in (
             f"phase6/clean-application-benchmark/runs/{run_id}/phase6_clean_application_benchmark_report.json",
