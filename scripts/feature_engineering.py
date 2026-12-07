@@ -59,7 +59,7 @@ def is_identifier_aggregate_feature(name: str) -> bool:
     """Catch identifier keys that escaped into generated history-statistic names."""
     normalized = safe_name(str(name))
     return bool(re.search(
-        r"(?:^|_)sk_id_(?:curr|bureau|prev)(?:_\\d+)?_(?:mean|min|max|sum|std)$",
+        r"(?:^|_)sk_id_(?:curr|bureau|prev)(?:_\d+)?_(?:mean|min|max|sum|std)$",
         normalized,
     ))
 
