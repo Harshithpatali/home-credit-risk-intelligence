@@ -50,7 +50,9 @@ The benchmark compares:
 
 All candidates use the same three repeats of three-fold stratified out-of-fold evaluation on the reconstructed Phase 1 development pool. The previously evaluated Phase 1 20% holdout is excluded from candidate comparison. Reports include PR-AUC, ROC-AUC, Brier score, log loss, cross-fitted sigmoid calibration, and precision/recall/lift at 1%, 5%, 10% and 20% review capacity.
 
-The development-best candidate is refitted on labelled training rows only after comparison and written as a portfolio inference bundle. This is not external validation or temporal validation. The sigmoid calibrator transfer from OOF predictions to the full-data refit is approximate and is documented in the bundle and report.
+The development-best candidate is selected only from the predeclared full-feature LightGBM configurations and the full-feature CatBoost challenger. Feature-family ablations, proxy-adjacent field removals and missingness-filter sensitivities remain diagnostic-only; they cannot automatically change the scorer's feature policy. The report separately records the highest-scoring diagnostic candidate to support human review.
+
+The selected full-feature model is refitted on labelled training rows only after comparison and written as a portfolio inference bundle. This is not external validation or temporal validation. The sigmoid calibrator transfer from OOF predictions to the full-data refit is approximate and is documented in the bundle and report.
 
 Phase 6 outputs:
 - `phase6/clean-application-benchmark/latest/application_only_inference_bundle.joblib`
