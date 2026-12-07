@@ -1,11 +1,47 @@
 import duckdb
 
 from scripts.feature_engineering import (
+    assert_no_identifier_derived_features,
+    identifier_derived_features,
     is_identifier_aggregate_feature,
     is_identifier_column,
     numeric_columns_to_aggregate,
 )
 
+
+
+def test_final_feature_schema_audit_rejects_identifier_derived_columns():
+    leaked = identifier_derived_features([
+        "AMT_CREDIT",
+        "credit_card_balance_sk_id_curr_1_mean",
+        "bureau_sk_id_bureau_sum",
+    ])
+    assert leaked == [
+        "bureau_sk_id_bureau_sum",
+        "credit_card_balance_sk_id_curr_1_mean",
+    ]
+    try:
+        assert_no_identifier_derived_features(
+            ["AMT_CREDIT", "installments_payments_sk_id_curr_1_max"],
+            "final training feature schema",
+        )
+    except RuntimeError as exc:
+        assert "final training feature schema" in str(exc)
+        assert "installments_payments_sk_id_curr_1_max" in str(exc)
+    else:
+        raise AssertionError("Identifier-derived model feature was not rejected")
+
+
+def test_final_feature_schema_audit_allows_legitimate_id_named_application_feature():
+    assert identifier_derived_features([
+        "DAYS_ID_PUBLISH",
+        "DAYS_BIRTH",
+        "AMT_CREDIT",
+    ]) == []
+    assert_no_identifier_derived_features(
+        ["DAYS_ID_PUBLISH", "DAYS_BIRTH", "AMT_CREDIT"],
+        "final test feature schema",
+    )
 
 def test_identifier_detection_catches_duckdb_numeric_collision_suffixes():
     assert is_identifier_column("SK_ID_CURR")
