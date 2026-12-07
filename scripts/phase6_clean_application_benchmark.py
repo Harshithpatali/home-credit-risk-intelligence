@@ -561,7 +561,11 @@ def main():
                 "preprocessing": "Fold-fitted native CatBoost categorical handling and fold-fitted LightGBM imputation/one-hot pipeline",
                 "calibration": f"{CALIBRATION_FOLDS}-fold cross-fitted sigmoid calibration applied to outer OOF predictions",
                 "threshold_optimization": False,
-                "hyperparameter_search": False,
+                "automated_hyperparameter_search": False,
+                "predeclared_lightgbm_configuration_comparison": [
+                    "shallow regularized", "stronger regularization", "higher capacity",
+                    "class_weight=balanced",
+                ],
                 "feature_family_ablations": True,
             },
             "candidates": report_variants,
