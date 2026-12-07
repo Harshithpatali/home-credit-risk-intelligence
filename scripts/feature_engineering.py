@@ -64,6 +64,23 @@ def is_identifier_aggregate_feature(name: str) -> bool:
     ))
 
 
+def identifier_derived_features(columns) -> list[str]:
+    """Return forbidden identifier keys and their generated history statistics."""
+    return sorted(
+        str(name) for name in columns
+        if is_identifier_column(str(name)) or is_identifier_aggregate_feature(str(name))
+    )
+
+
+def assert_no_identifier_derived_features(columns, scope: str) -> None:
+    """Fail closed if any final model feature schema contains an identifier artifact."""
+    leaked = identifier_derived_features(columns)
+    if leaked:
+        raise RuntimeError(
+            f"Identifier-derived features remain in {scope}: {leaked[:20]}"
+        )
+
+
 def required_env() -> str:
     names = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "R2_ENDPOINT_URL")
     missing = [name for name in names if not os.environ.get(name)]
@@ -371,6 +388,22 @@ def main() -> None:
             if train_feature_names != test_feature_names:
                 raise RuntimeError("Final train/test engineered feature columns are not aligned.")
 
+            # Re-audit the materialized Parquet schemas, not only the intermediate
+            # aggregate views. This prevents an unexpected join or schema change
+            # from reintroducing a key after aggregation-level checks have passed.
+            train_model_feature_names = [
+                name for name in train_feature_names if name != "SK_ID_CURR"
+            ]
+            test_model_feature_names = [
+                name for name in test_feature_names if name != "SK_ID_CURR"
+            ]
+            assert_no_identifier_derived_features(
+                train_model_feature_names, "final training feature schema"
+            )
+            assert_no_identifier_derived_features(
+                test_model_feature_names, "final test feature schema"
+            )
+
             report = {
                 "project": "Home Credit Risk Intelligence",
                 "run_id": run_id, "created_at_utc": created_at,
@@ -398,6 +431,13 @@ def main() -> None:
                     "Exact SK_ID keys and DuckDB numeric collision variants such as SK_ID_CURR_1 "
                     "are excluded from every historical numeric aggregation."
                 ),
+                "identifier_leakage_audit": {
+                    "status": "passed",
+                    "train_model_feature_columns_checked": len(train_model_feature_names),
+                    "test_model_feature_columns_checked": len(test_model_feature_names),
+                    "identifier_derived_features_found": [],
+                    "scope": "final materialized train/test Parquet schemas",
+                },
                 "target_present_only_in_train": True,
                 "customer_key": "SK_ID_CURR",
                 "point_in_time_status": "not_proven",
