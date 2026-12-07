@@ -1,34 +1,105 @@
 import hashlib
 import json
+
 import joblib
 import pytest
+
 from dashboard.bundle_utils import validate_bundle
 
+
 class DummyModel:
-    pass
+    classes_ = [0, 1]
 
-def test_bundle_validation_checks_schema_and_report_checksum(tmp_path):
-    bundle={"model":DummyModel(),"calibrator":None,"calibration_method":"raw",
-      "candidate":"ratio_enhanced",
-      "feature_columns":["AMT_CREDIT","AMT_INCOME_TOTAL","AMT_ANNUITY","AMT_GOODS_PRICE",
-        "CREDIT_TO_INCOME","ANNUITY_TO_INCOME","CREDIT_TO_ANNUITY","GOODS_TO_CREDIT"],
-      "feature_count":8,"ratio_features":["CREDIT_TO_INCOME","ANNUITY_TO_INCOME",
-        "CREDIT_TO_ANNUITY","GOODS_TO_CREDIT"],"model_version":"test",
-      "status":"portfolio_demo_not_approved_for_lending","training_source_sha256":"abc"}
-    bp=tmp_path/"bundle.joblib"
-    joblib.dump(bundle,bp)
-    report={"run_id":"test","bundle":{"sha256":hashlib.sha256(bp.read_bytes()).hexdigest()}}
-    rp=tmp_path/"report.json"
-    rp.write_text(json.dumps(report))
-    result=validate_bundle(bp,rp)
-    assert result["feature_count"]==8
-    assert result["candidate"]=="ratio_enhanced"
+    def predict_proba(self, frame):
+        return [[0.8, 0.2] for _ in range(len(frame))]
 
-def test_bundle_validation_rejects_missing_ratio_features(tmp_path):
-    bundle={"model":DummyModel(),"calibrator":None,"calibration_method":"raw",
-      "candidate":"ratio_enhanced","feature_columns":["AMT_CREDIT"],"feature_count":1,
-      "ratio_features":[],"model_version":"test","status":"demo","training_source_sha256":"abc"}
-    bp=tmp_path/"bundle.joblib"; joblib.dump(bundle,bp)
-    rp=tmp_path/"report.json"; rp.write_text(json.dumps({"bundle":{"sha256":hashlib.sha256(bp.read_bytes()).hexdigest()}}))
-    with pytest.raises(ValueError,match="four engineered ratios"):
-        validate_bundle(bp,rp)
+
+def make_valid_bundle():
+    columns = [
+        "AMT_CREDIT", "AMT_INCOME_TOTAL", "AMT_ANNUITY", "AMT_GOODS_PRICE",
+        "CREDIT_TO_INCOME", "ANNUITY_TO_INCOME", "CREDIT_TO_ANNUITY", "GOODS_TO_CREDIT",
+    ]
+    return {
+        "model": DummyModel(),
+        "calibrator": DummyModel(),
+        "calibration_method": "sigmoid",
+        "candidate": "lgbm_application_all",
+        "model_type": "lightgbm",
+        "feature_columns": columns,
+        "feature_count": len(columns),
+        "ratio_features": [
+            "CREDIT_TO_INCOME", "ANNUITY_TO_INCOME",
+            "CREDIT_TO_ANNUITY", "GOODS_TO_CREDIT",
+        ],
+        "categorical_columns": [],
+        "model_version": "test",
+        "status": "portfolio_demo_not_approved_for_lending",
+        "training_source_sha256": "a" * 64,
+        "feature_scope": "application_only",
+        "uses_historical_aggregates": False,
+        "point_in_time_status": "application_table_only_timing_not_independently_audited",
+        "threshold": None,
+    }
+
+
+def write_bundle_and_report(tmp_path, bundle):
+    bundle_path = tmp_path / "bundle.joblib"
+    report_path = tmp_path / "report.json"
+    joblib.dump(bundle, bundle_path)
+    report = {
+        "run_id": "test",
+        "promotion_decision": "application_only_portfolio_bundle_published_not_approved_for_lending",
+        "bundle": {"sha256": hashlib.sha256(bundle_path.read_bytes()).hexdigest()},
+    }
+    report_path.write_text(json.dumps(report))
+    return bundle_path, report_path
+
+
+def test_bundle_validation_accepts_clean_application_only_scorer(tmp_path):
+    bundle_path, report_path = write_bundle_and_report(tmp_path, make_valid_bundle())
+    result = validate_bundle(bundle_path, report_path)
+    assert result["feature_count"] == 8
+    assert result["model_type"] == "lightgbm"
+    assert result["point_in_time_status"] == "application_table_only_timing_not_independently_audited"
+
+
+def test_bundle_validation_rejects_identifier_derived_features(tmp_path):
+    bundle = make_valid_bundle()
+    bundle["feature_columns"].append("credit_card_balance_sk_id_curr_1_mean")
+    bundle["feature_count"] = len(bundle["feature_columns"])
+    bundle_path, report_path = write_bundle_and_report(tmp_path, bundle)
+    with pytest.raises(ValueError, match="Identifier-derived"):
+        validate_bundle(bundle_path, report_path)
+
+
+def test_bundle_validation_rejects_historical_aggregates(tmp_path):
+    bundle = make_valid_bundle()
+    bundle["uses_historical_aggregates"] = True
+    bundle_path, report_path = write_bundle_and_report(tmp_path, bundle)
+    with pytest.raises(ValueError, match="application-only"):
+        validate_bundle(bundle_path, report_path)
+
+
+def test_bundle_validation_rejects_unknown_model_type(tmp_path):
+    bundle = make_valid_bundle()
+    bundle["model_type"] = "unknown"
+    bundle_path, report_path = write_bundle_and_report(tmp_path, bundle)
+    with pytest.raises(ValueError, match="Unsupported inference model type"):
+        validate_bundle(bundle_path, report_path)
+
+
+def test_bundle_validation_rejects_a_decision_threshold(tmp_path):
+    bundle = make_valid_bundle()
+    bundle["threshold"] = 0.15
+    bundle_path, report_path = write_bundle_and_report(tmp_path, bundle)
+    with pytest.raises(ValueError, match="must not define a lending decision threshold"):
+        validate_bundle(bundle_path, report_path)
+
+
+def test_bundle_validation_rejects_checksum_mismatch(tmp_path):
+    bundle_path, report_path = write_bundle_and_report(tmp_path, make_valid_bundle())
+    report = json.loads(report_path.read_text())
+    report["bundle"]["sha256"] = "0" * 64
+    report_path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="checksum"):
+        validate_bundle(bundle_path, report_path)
