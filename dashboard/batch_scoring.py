@@ -25,6 +25,28 @@ def risk_categories(
     )
 
 
+def relative_probability_groups(probabilities: np.ndarray | list[float]) -> np.ndarray:
+    """Rank applicants into upload-relative thirds without changing probabilities.
+
+    These groups describe relative position within the current batch only. They
+    are not validated lending-risk bands or policy thresholds.
+    """
+    values = np.asarray(probabilities, dtype=float)
+    if values.ndim != 1:
+        raise ValueError("Probabilities must be a one-dimensional sequence.")
+    if not np.isfinite(values).all() or ((values < 0) | (values > 1)).any():
+        raise ValueError("Probabilities must be finite values between 0 and 1.")
+    if len(values) == 0:
+        return np.asarray([], dtype=object)
+
+    percentile_rank = pd.Series(values).rank(method="average", pct=True).to_numpy()
+    return np.select(
+        [percentile_rank <= (1.0 / 3.0), percentile_rank <= (2.0 / 3.0)],
+        ["Lower third", "Middle third"],
+        default="Upper third",
+    )
+
+
 def build_batch_results(
     inputs: pd.DataFrame,
     probabilities: np.ndarray | list[float],
@@ -56,5 +78,6 @@ def build_batch_results(
         "Predicted probability": values,
         "Confidence proxy (%)": confidence,
         "Risk category": risk_categories(values, low_cutoff, high_cutoff),
+        "Relative probability group": relative_probability_groups(values),
         "_row_index": np.arange(len(inputs), dtype=int),
     })
