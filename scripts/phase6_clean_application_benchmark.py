@@ -211,16 +211,17 @@ def crossfit_sigmoid(y, probabilities, seed: int) -> np.ndarray:
     return calibrated
 
 
-def build_lightgbm(frame: pd.DataFrame, seed: int):
+def build_lightgbm(frame: pd.DataFrame, seed: int, overrides: dict | None = None):
+    default_parameters = {
+        "num_leaves": 31,
+        "max_depth": 7,
+        "min_child_samples": 150,
+        "reg_alpha": 0.1,
+        "reg_lambda": 5.0,
+    }
     return phase2.build_pipeline(
         frame,
-        overrides={
-            "num_leaves": 31,
-            "max_depth": 7,
-            "min_child_samples": 150,
-            "reg_alpha": 0.1,
-            "reg_lambda": 5.0,
-        },
+        overrides={**default_parameters, **(overrides or {})},
         seed=seed,
     )
 
@@ -246,6 +247,9 @@ def evaluate_candidate(
     name: str,
     frame: pd.DataFrame,
     y: pd.Series,
+    *,
+    model_type: str = "lightgbm",
+    lgbm_overrides: dict | None = None,
     category_columns: list[str] | None = None,
 ) -> dict:
     splitter = RepeatedStratifiedKFold(
@@ -259,12 +263,14 @@ def evaluate_candidate(
         seed = int(SEEDS[repeat_index] + fold_index)
         x_train, x_valid = frame.iloc[train_idx], frame.iloc[valid_idx]
         y_train, y_valid = y.iloc[train_idx], y.iloc[valid_idx]
-        if name == "catboost_application_all":
+        if model_type == "catboost":
             model = build_catboost(seed)
             model.fit(x_train, y_train, cat_features=category_columns or [])
-        else:
-            model = build_lightgbm(x_train, seed)
+        elif model_type == "lightgbm":
+            model = build_lightgbm(x_train, seed, lgbm_overrides)
             model.fit(x_train, y_train)
+        else:
+            raise ValueError(f"Unsupported challenger model type: {model_type}")
         probabilities = np.asarray(model.predict_proba(x_valid), dtype=float)[:, 1]
         if not np.isfinite(probabilities).all() or (
             (probabilities < 0) | (probabilities > 1)
@@ -366,15 +372,89 @@ def main():
         if len(prior_holdout_idx) == 0 or set(development_idx) & set(prior_holdout_idx):
             raise RuntimeError("Development/previous-holdout split is invalid.")
 
-        variants = make_feature_variants(x_dev)
+        feature_variants = make_feature_variants(x_dev)
+        all_application_columns = feature_variants["lgbm_application_all"]
+        candidate_specs = {
+            "lgbm_application_all": {
+                "columns": all_application_columns, "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
+                    "reg_alpha": 0.1, "reg_lambda": 5.0, "class_weight": None,
+                },
+            },
+            "lgbm_application_regularized": {
+                "columns": all_application_columns, "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 15, "max_depth": 5, "min_child_samples": 200,
+                    "reg_alpha": 0.25, "reg_lambda": 8.0, "class_weight": None,
+                },
+            },
+            "lgbm_application_higher_capacity": {
+                "columns": all_application_columns, "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 63, "max_depth": 9, "min_child_samples": 100,
+                    "reg_alpha": 0.1, "reg_lambda": 5.0, "class_weight": None,
+                },
+            },
+            "lgbm_application_balanced": {
+                "columns": all_application_columns, "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
+                    "reg_alpha": 0.1, "reg_lambda": 5.0, "class_weight": "balanced",
+                },
+            },
+            "lgbm_application_without_external_scores": {
+                "columns": feature_variants["lgbm_application_without_external_scores"],
+                "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
+                    "reg_alpha": 0.1, "reg_lambda": 5.0, "class_weight": None,
+                },
+            },
+            "lgbm_application_without_derived_ratios": {
+                "columns": feature_variants["lgbm_application_without_derived_ratios"],
+                "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
+                    "reg_alpha": 0.1, "reg_lambda": 5.0, "class_weight": None,
+                },
+            },
+            "lgbm_application_without_sensitive_adjacent": {
+                "columns": feature_variants["lgbm_application_without_sensitive_adjacent"],
+                "model_type": "lightgbm",
+                "parameters": {
+                    "num_leaves": 31, "max_depth": 7, "min_child_samples": 150,
+                    "reg_alpha": 0.1, "reg_lambda": 5.0, "class_weight": None,
+                },
+            },
+            "catboost_application_all": {
+                "columns": all_application_columns, "model_type": "catboost",
+                "parameters": {
+                    "iterations": 650, "depth": 7, "learning_rate": 0.035,
+                    "l2_leaf_reg": 8.0, "loss_function": "Logloss",
+                },
+            },
+        }
         report_variants = {}
-        for candidate, columns in variants.items():
+        evaluation_results = {}
+        for candidate, spec in candidate_specs.items():
+            columns = spec["columns"]
             frame = x_dev.loc[:, columns].copy()
             category_columns = None
-            if candidate == "catboost_application_all":
+            if spec["model_type"] == "catboost":
                 frame, category_columns = prepare_catboost_frame(frame)
-            result = evaluate_candidate(candidate, frame, y_dev, category_columns)
+            result = evaluate_candidate(
+                candidate,
+                frame,
+                y_dev,
+                model_type=spec["model_type"],
+                lgbm_overrides=spec["parameters"] if spec["model_type"] == "lightgbm" else None,
+                category_columns=category_columns,
+            )
+            evaluation_results[candidate] = result
             report_variants[candidate] = {
+                "model_type": spec["model_type"],
+                "parameters": spec["parameters"],
                 "feature_count": len(columns),
                 "feature_columns": columns,
                 "metrics": summarize_candidate(result),
@@ -383,15 +463,67 @@ def main():
             }
             print("PHASE6_CANDIDATE", json.dumps({
                 "candidate": candidate,
+                "model_type": spec["model_type"],
                 "feature_count": len(columns),
                 "metrics": report_variants[candidate]["metrics"],
             }, sort_keys=True))
 
-        # Select a development challenger for review only. No scorer is promoted.
+        # Select a development challenger on mean repeated-OOF PR-AUC.
+        # This creates a portfolio-only scorer; it does not authorize lending use.
         best_candidate = max(
             report_variants,
             key=lambda name: report_variants[name]["metrics"]["raw"]["pr_auc"]["mean"],
         )
+        selected_spec = candidate_specs[best_candidate]
+        selected_columns = selected_spec["columns"]
+        final_frame = x.loc[:, selected_columns].copy()
+        selected_category_columns = []
+        if selected_spec["model_type"] == "catboost":
+            final_frame, selected_category_columns = prepare_catboost_frame(final_frame)
+            final_model = build_catboost(20261299)
+            final_model.fit(final_frame, y_all)
+        else:
+            final_model = build_lightgbm(
+                final_frame, 20261299, selected_spec["parameters"]
+            )
+            final_model.fit(final_frame, y_all)
+
+        selected_raw_oof = np.mean(
+            np.vstack(evaluation_results[best_candidate]["raw_oof_predictions"]),
+            axis=0,
+        )
+        final_calibrator = LogisticRegression(
+            C=1e6, solver="lbfgs", max_iter=2000
+        ).fit(logit(selected_raw_oof), y_dev)
+        selected_ratio_features = [
+            name for name in RATIO_FEATURES if name in selected_columns
+        ]
+        bundle = {
+            "model": final_model,
+            "calibrator": final_calibrator,
+            "calibration_method": "sigmoid",
+            "candidate": best_candidate,
+            "model_type": selected_spec["model_type"],
+            "feature_columns": list(selected_columns),
+            "feature_count": int(len(selected_columns)),
+            "ratio_features": selected_ratio_features,
+            "categorical_columns": selected_category_columns,
+            "model_version": run_id,
+            "target": "TARGET",
+            "positive_class": 1,
+            "threshold": None,
+            "status": "portfolio_demo_not_approved_for_lending",
+            "feature_scope": "application_only",
+            "uses_historical_aggregates": False,
+            "point_in_time_status": "application_table_only_timing_not_independently_audited",
+            "training_rows": int(len(y_all)),
+            "selection_development_rows": int(len(y_dev)),
+            "training_source_sha256": __import__("hashlib").sha256(train_path.read_bytes()).hexdigest(),
+            "calibration_protocol": (
+                "Sigmoid calibrator fitted on mean repeated outer-OOF predictions from the "
+                "development pool; transfer to final full-labelled-data refit is approximate."
+            ),
+        }
         report = {
             "project": "Home Credit Risk Intelligence",
             "phase": "6 — identifier-clean, application-only model challenger benchmark",
@@ -434,7 +566,15 @@ def main():
             },
             "candidates": report_variants,
             "development_best_candidate_for_review_only": best_candidate,
-            "promotion_decision": "not_promoted",
+            "promotion_decision": "application_only_portfolio_bundle_published_not_approved_for_lending",
+            "bundle": {
+                "model_type": bundle["model_type"],
+                "candidate": bundle["candidate"],
+                "feature_count": bundle["feature_count"],
+                "ratio_features": bundle["ratio_features"],
+                "calibration_method": bundle["calibration_method"],
+                "status": bundle["status"],
+            },
             "promotion_blockers": [
                 "The historical aggregate lineage remains point_in_time_status=not_proven; this phase avoids those fields rather than claiming they are safe.",
                 "The Home Credit 2018 application source does not provide a verified decision timestamp for a temporal evaluation.",
@@ -443,16 +583,51 @@ def main():
                 "Feature-family ablations involving sensitive-adjacent or proxy fields are descriptive diagnostics, not fairness certification or a basis for automatic feature removal.",
             ],
         }
-        output = Path("artifacts/phase6_clean_application_benchmark_report.json")
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
-        for key in (
-            f"phase6/clean-application-benchmark/runs/{run_id}/phase6_clean_application_benchmark_report.json",
-            "phase6/clean-application-benchmark/latest/phase6_clean_application_benchmark_report.json",
-        ):
-            s3.upload_file(str(output), BUCKET, key, ExtraArgs={"ContentType": "application/json"})
-            if int(s3.head_object(Bucket=BUCKET, Key=key)["ContentLength"]) != output.stat().st_size:
-                raise RuntimeError(f"R2 report verification failed: {key}")
+        import hashlib
+        import joblib
+
+        bundle_path = Path("artifacts/home_credit_inference_bundle.joblib")
+        report_path = Path("artifacts/phase6_clean_application_benchmark_report.json")
+        bundle_path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(bundle, bundle_path, compress=3)
+        bundle_sha = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
+        report["bundle"].update({
+            "file": bundle_path.name,
+            "bytes": bundle_path.stat().st_size,
+            "sha256": bundle_sha,
+        })
+        report_path.write_text(
+            json.dumps(report, indent=2, allow_nan=False), encoding="utf-8"
+        )
+        outputs = [
+            (
+                bundle_path,
+                f"phase6/clean-application-benchmark/runs/{run_id}/application_only_inference_bundle.joblib",
+                "application/octet-stream",
+            ),
+            (
+                bundle_path,
+                "phase6/clean-application-benchmark/latest/application_only_inference_bundle.joblib",
+                "application/octet-stream",
+            ),
+            (
+                report_path,
+                f"phase6/clean-application-benchmark/runs/{run_id}/phase6_clean_application_benchmark_report.json",
+                "application/json",
+            ),
+            (
+                report_path,
+                "phase6/clean-application-benchmark/latest/phase6_clean_application_benchmark_report.json",
+                "application/json",
+            ),
+        ]
+        for local_path, key, content_type in outputs:
+            s3.upload_file(
+                str(local_path), BUCKET, key,
+                ExtraArgs={"ContentType": content_type},
+            )
+            if int(s3.head_object(Bucket=BUCKET, Key=key)["ContentLength"]) != local_path.stat().st_size:
+                raise RuntimeError(f"R2 artifact verification failed: {key}")
             print("PHASE6_R2_OK", key)
         print("PHASE6_SUCCESS", run_id)
         print("PHASE6_SUMMARY", json.dumps({
@@ -461,7 +636,7 @@ def main():
                 name: result["metrics"]["raw"]["pr_auc"]["mean"]
                 for name, result in report_variants.items()
             },
-            "promotion_decision": "not_promoted",
+            "promotion_decision": "application_only_portfolio_bundle_published_not_approved_for_lending",
             "previous_phase1_holdout_rows_excluded": len(prior_holdout_idx),
         }, sort_keys=True))
 
