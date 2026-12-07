@@ -41,7 +41,7 @@ def is_identifier_column(name: str) -> bool:
     SK_ID_CURR_1. Strip only a trailing numeric collision suffix; do not
     accidentally remove legitimate application variables such as DAYS_ID_PUBLISH.
     """
-    canonical = re.sub(r"_\\d+$", "", str(name).strip()).upper()
+    canonical = re.sub(r"_\d+$", "", str(name).strip()).upper()
     return canonical in EXCLUDED_NUMERIC
 
 
