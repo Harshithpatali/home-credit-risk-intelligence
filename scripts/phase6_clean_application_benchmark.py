@@ -371,6 +371,38 @@ def evaluate_candidate(
     }
 
 
+def select_development_candidates(
+    candidate_specs: dict, candidate_reports: dict
+) -> tuple[str, str, list[str]]:
+    """Choose only predeclared full-feature model challengers for the scorer.
+
+    Feature-family ablations and quality-filter sensitivities remain diagnostic
+    evidence. They cannot silently enact a new feature policy or remove
+    sensitive-adjacent fields from the deployed portfolio scorer.
+    """
+    promotion_candidates = [
+        name for name, spec in candidate_specs.items()
+        if spec.get("promotion_eligible", False)
+    ]
+    if not promotion_candidates:
+        raise ValueError("No predeclared promotion-eligible model candidates were evaluated.")
+    missing_reports = sorted(set(promotion_candidates) - set(candidate_reports))
+    if missing_reports:
+        raise ValueError(f"Promotion candidates are missing benchmark reports: {missing_reports}")
+    if not candidate_reports:
+        raise ValueError("No candidate reports were supplied.")
+
+    best_candidate = max(
+        promotion_candidates,
+        key=lambda name: candidate_reports[name]["metrics"]["raw"]["pr_auc"]["mean"],
+    )
+    diagnostic_best = max(
+        candidate_reports,
+        key=lambda name: candidate_reports[name]["metrics"]["raw"]["pr_auc"]["mean"],
+    )
+    return best_candidate, diagnostic_best, promotion_candidates
+
+
 def summarize_candidate(result: dict) -> dict:
     metrics = ("pr_auc", "roc_auc", "brier", "log_loss")
     summary = {}
@@ -562,20 +594,12 @@ def main():
 
         # Select a development challenger on mean repeated-OOF PR-AUC.
         # This creates a portfolio-only scorer; it does not authorize lending use.
-        promotion_candidates = [
-            name for name, spec in candidate_specs.items()
-            if spec.get("promotion_eligible", False)
-        ]
-        if not promotion_candidates:
-            raise RuntimeError("No predeclared promotion-eligible model candidates were evaluated.")
-        best_candidate = max(
-            promotion_candidates,
-            key=lambda name: report_variants[name]["metrics"]["raw"]["pr_auc"]["mean"],
-        )
-        diagnostic_best_candidate = max(
-            report_variants,
-            key=lambda name: report_variants[name]["metrics"]["raw"]["pr_auc"]["mean"],
-        )
+        try:
+            best_candidate, diagnostic_best_candidate, promotion_candidates = (
+                select_development_candidates(candidate_specs, report_variants)
+            )
+        except ValueError as exc:
+            raise RuntimeError(f"Candidate selection failed: {exc}") from exc
         selected_spec = candidate_specs[best_candidate]
         selected_columns = list(selected_spec["columns"])
         final_frame = x.loc[:, selected_columns].copy()
