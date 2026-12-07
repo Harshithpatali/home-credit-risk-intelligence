@@ -10,7 +10,12 @@ from dashboard.batch_scoring import (
     relative_probability_groups,
     risk_categories,
 )
-from dashboard.inference import prepare_features, predict_probabilities
+from dashboard.inference import (
+    find_identifier_derived_features,
+    prepare_catboost_input,
+    prepare_features,
+    predict_probabilities,
+)
 
 
 def test_absolute_probability_bands_respect_documented_boundaries():
@@ -161,6 +166,37 @@ def test_build_batch_results_rejects_mismatched_rows_and_invalid_probabilities()
         risk_categories([[0.1, 0.2]])
     with pytest.raises(ValueError, match="cutoffs"):
         risk_categories([0.1], 0.5, 0.2)
+
+
+def test_inference_blocks_identifier_derived_bundle_columns():
+    bad = find_identifier_derived_features([
+        "AMT_CREDIT",
+        "SK_ID_CURR_1",
+        "credit_card_balance_sk_id_curr_1_mean",
+        "DAYS_ID_PUBLISH",
+    ])
+    assert bad == ["SK_ID_CURR_1", "credit_card_balance_sk_id_curr_1_mean"]
+
+
+def test_prepare_features_refuses_identifier_contaminated_bundle():
+    bundle = {
+        "feature_columns": ["AMT_CREDIT", "credit_card_balance_sk_id_curr_1_mean"],
+        "ratio_features": [],
+    }
+    with pytest.raises(ValueError, match="identifier-derived inputs"):
+        prepare_features(pd.DataFrame({"AMT_CREDIT": [100.0]}), bundle)
+
+
+def test_catboost_inference_preprocessing_matches_training_category_policy():
+    frame = pd.DataFrame({
+        "AMT_CREDIT": [100.0, np.inf],
+        "NAME_CONTRACT_TYPE": ["Cash loans", None],
+        "FLAG_OWN_CAR": [True, False],
+    })
+    prepared = prepare_catboost_input(frame, ["NAME_CONTRACT_TYPE"])
+    assert prepared["NAME_CONTRACT_TYPE"].tolist() == ["Cash loans", "__MISSING__"]
+    assert pd.isna(prepared.loc[1, "AMT_CREDIT"])
+    assert prepared["FLAG_OWN_CAR"].tolist() == [1, 0]
 
 
 def test_prepare_features_recomputes_ratios_drops_metadata_and_keeps_nulls():
