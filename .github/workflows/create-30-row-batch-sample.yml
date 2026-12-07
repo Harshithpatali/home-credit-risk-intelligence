@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/create-30-row-batch-sample.yml"
+      - "artifacts/home_credit_inference_bundle.joblib"
+      - "dashboard/batch_scoring.py"
+      - "dashboard/inference.py"
 permissions:
   contents: write
 concurrency:
