@@ -10,6 +10,7 @@ on:
       - ".github/workflows/phase4-reliability.yml"
       - "scripts/phase2_lightgbm_diagnostics.py"
       - "scripts/phase3_model_validation.py"
+      - "docs/PHASE5_TEMPORAL_EVALUATION_AND_RESPONSIBLE_USE.md"
       - "requirements.txt"
 
 permissions:
