@@ -55,6 +55,15 @@ def numeric_columns_to_aggregate(schema_rows) -> list[tuple[str, str]]:
     return selected
 
 
+def is_identifier_aggregate_feature(name: str) -> bool:
+    """Catch identifier keys that escaped into generated history-statistic names."""
+    normalized = safe_name(str(name))
+    return bool(re.search(
+        r"(?:^|_)sk_id_(?:curr|bureau|prev)(?:_\\d+)?_(?:mean|min|max|sum|std)$",
+        normalized,
+    ))
+
+
 def required_env() -> str:
     names = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "R2_ENDPOINT_URL")
     missing = [name for name in names if not os.environ.get(name)]
@@ -256,7 +265,8 @@ def main() -> None:
                 if duplicate_check:
                     raise RuntimeError(f"Aggregate {aggregate_view} is not unique by SK_ID_CURR")
                 leaked_identifier_features = [
-                    name for name in feature_names if is_identifier_column(name)
+                    name for name in feature_names
+                    if is_identifier_column(name) or is_identifier_aggregate_feature(name)
                 ]
                 if leaked_identifier_features:
                     raise RuntimeError(
