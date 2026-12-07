@@ -24,7 +24,7 @@ PHASE6_REPORT_PATH=REPORT_PATH
 DISCLAIMER=("Application-table-only portfolio research demonstration. Application-field timing has not been independently "
             "audited, and there is no independent temporal or external validation. Scores are not lending decisions, credit "
             "advice, eligibility determinations, or regulatory adverse-action reasons.")
-APP_BUILD_ID="clean-application-only-scorer-2026-12-07-v2"
+APP_BUILD_ID="clean-application-only-scorer-2026-12-07-v3"
 
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
@@ -229,6 +229,19 @@ try:
   raise ValueError(f"Scoring disabled: bundle includes identifier-derived features: {contaminated[:12]}")
  if bundle.get("feature_scope")!="application_only" or bundle.get("uses_historical_aggregates") is not False:
   raise ValueError("Scoring disabled: only the clean application-only portfolio bundle is accepted.")
+ if "DAYS_EMPLOYED_ANOMALY" not in feature_columns:
+  raise ValueError("Scoring disabled: bundle is missing the employment sentinel indicator.")
+ sentinel_evidence=report.get("feature_integrity",{}).get("employment_sentinel",{})
+ if sentinel_evidence.get("value")!=365243 or sentinel_evidence.get("derived_flag")!="DAYS_EMPLOYED_ANOMALY":
+  raise ValueError("Scoring disabled: model report does not prove the approved employment sentinel treatment.")
+ quality_filters=report.get("protocol",{}).get("feature_quality_filters",{})
+ if not {"baseline","missing_99_5","low_info_98"}.issubset(quality_filters):
+  raise ValueError("Scoring disabled: model report lacks fold-local feature-quality evidence.")
+ if not {
+  "lgbm_application_missing_99_5_sensitivity",
+  "lgbm_application_low_info_98_sensitivity",
+ }.issubset(report.get("candidates",{})):
+  raise ValueError("Scoring disabled: benchmark report lacks feature-quality sensitivity candidates.")
 except Exception as exc:
  st.error(f"Model bundle could not be loaded: {type(exc).__name__}: {exc}")
  st.stop()
