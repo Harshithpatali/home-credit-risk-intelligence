@@ -11,6 +11,7 @@ from dashboard.batch_scoring import (
     risk_categories,
 )
 from dashboard.inference import (
+    add_application_semantic_features,
     find_identifier_derived_features,
     prepare_catboost_input,
     prepare_features,
@@ -197,6 +198,29 @@ def test_catboost_inference_preprocessing_matches_training_category_policy():
     assert prepared["NAME_CONTRACT_TYPE"].tolist() == ["Cash loans", "__MISSING__"]
     assert pd.isna(prepared.loc[1, "AMT_CREDIT"])
     assert prepared["FLAG_OWN_CAR"].tolist() == [1, 0]
+
+
+def test_days_employed_sentinel_creates_flag_and_missing_model_value():
+    source = pd.DataFrame({
+        "DAYS_EMPLOYED": [-1200, 365243, np.nan, -50],
+    })
+    result = add_application_semantic_features(source)
+    assert result["DAYS_EMPLOYED_ANOMALY"].tolist() == [0, 1, 0, 0]
+    assert result["DAYS_EMPLOYED"].iloc[[0, 3]].tolist() == [-1200.0, -50.0]
+    assert pd.isna(result["DAYS_EMPLOYED"].iloc[1])
+    assert pd.isna(result["DAYS_EMPLOYED"].iloc[2])
+    # The derived transform must be idempotent for CSVs that already carry the flag.
+    repeated = add_application_semantic_features(result)
+    pd.testing.assert_frame_equal(result, repeated)
+
+
+def test_days_employed_sentinel_flag_rejects_contradictory_input():
+    source = pd.DataFrame({
+        "DAYS_EMPLOYED": [365243, -200],
+        "DAYS_EMPLOYED_ANOMALY": [0, 1],
+    })
+    with pytest.raises(ValueError, match="conflicts with DAYS_EMPLOYED"):
+        add_application_semantic_features(source)
 
 
 def test_prepare_features_recomputes_ratios_drops_metadata_and_keeps_nulls():
