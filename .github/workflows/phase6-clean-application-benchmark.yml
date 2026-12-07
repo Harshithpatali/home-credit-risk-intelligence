@@ -9,6 +9,8 @@ on:
       - "dashboard/inference.py"
       - "tests/test_phase6_clean_application_benchmark.py"
       - "tests/test_batch_scoring.py"
+      - "tests/test_streamlit_bundle.py"
+      - "dashboard/bundle_utils.py"
       - "requirements-phase6.txt"
       - ".github/workflows/phase6-clean-application-benchmark.yml"
   workflow_run:
