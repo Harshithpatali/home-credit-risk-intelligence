@@ -22,7 +22,7 @@ def risk_categories(
     """Return display-only absolute probability bands, not lending decisions."""
     values = _validated_probabilities(probabilities)
     if not 0 <= low_cutoff < high_cutoff <= 1:
-        raise ValueError("Cutoffs must satisfy 0 <= low_cutoff < high_cutoff <= 1.")
+        raise ValueError("Invalid cutoffs: require 0 <= low_cutoff < high_cutoff <= 1.")
     return np.select(
         [values < low_cutoff, values < high_cutoff],
         ["Low", "Medium"],
