@@ -262,30 +262,42 @@ with batch_tab:
  st.subheader("Batch scoring")
  st.caption(f"Upload a feature-engineered applicant CSV. The model expects {len(feature_columns)} input features. Include SK_ID_CURR to identify each customer. Results show predicted probabilities, not predicted class labels.")
  csv_template=pd.DataFrame(columns=["SK_ID_CURR",*feature_columns]).to_csv(index=False)
- st.download_button(f"Download customer ID + {len(feature_columns)}-feature CSV template",
+ st.download_button(f"Download blank customer ID + {len(feature_columns)}-feature template",
                     csv_template,"home_credit_batch_template.csv","text/csv")
+ sample_path=ROOT/"data"/"home_credit_batch_scoring_30.csv"
+ if sample_path.exists():
+  st.download_button("Download populated 30-applicant sample CSV",
+                     sample_path.read_bytes(),"home_credit_batch_scoring_30.csv","text/csv",
+                     help="A ready-to-score example with 30 applicants and the expected 461 columns.")
+  st.caption("Use the populated sample to test the scorer. The blank template contains only column headers; add applicant rows before uploading it.")
  upload=st.file_uploader("Upload feature-engineered applicant CSV",type=["csv"],key="batch_upload")
  upload_digest=hashlib.sha256(upload.getvalue()).hexdigest() if upload is not None else None
  if upload is not None:
   try:
-   data=pd.read_csv(upload)
-   st.write(f"{len(data):,} applicants × {len(data.columns):,} uploaded columns")
-   if len(data)==0:
-    st.error("The uploaded file is empty.")
-   elif len(data)>5000:
-    st.error("For this free-tier demo, upload at most 5,000 rows.")
-   elif st.button("Score uploaded applicants",type="primary",key="run_batch_scoring"):
-    frame,missing=prepare_features(data,bundle)
-    probabilities=predict_probabilities(bundle,frame)
-    results=build_batch_results(data,probabilities)
-    run_id=int(st.session_state.get("batch_run_id",0))+1
-    st.session_state["batch_run_id"]=run_id
-    st.session_state["batch_results"]=results
-    st.session_state["batch_features"]=frame
-    st.session_state["batch_missing_features"]=missing
-    st.session_state["batch_selected_row"]=None
-    st.session_state["batch_source_name"]=upload.name
-    st.session_state["batch_upload_digest"]=upload_digest
+   upload_bytes=upload.getvalue()
+   if not upload_bytes.strip():
+    st.error("The uploaded CSV is 0 bytes. Choose a populated CSV or download the sample file above.")
+   else:
+    data=pd.read_csv(upload)
+    st.write(f"{len(data):,} applicants × {len(data.columns):,} uploaded columns")
+    if len(data)==0:
+     st.error("This CSV has column headers but no applicant rows. It looks like the blank template. Add at least one applicant row beneath the header, or download the populated 30-applicant sample above.")
+    elif len(data)>5000:
+     st.error("For this free-tier demo, upload at most 5,000 rows.")
+    elif st.button("Score uploaded applicants",type="primary",key="run_batch_scoring"):
+     frame,missing=prepare_features(data,bundle)
+     probabilities=predict_probabilities(bundle,frame)
+     results=build_batch_results(data,probabilities)
+     run_id=int(st.session_state.get("batch_run_id",0))+1
+     st.session_state["batch_run_id"]=run_id
+     st.session_state["batch_results"]=results
+     st.session_state["batch_features"]=frame
+     st.session_state["batch_missing_features"]=missing
+     st.session_state["batch_selected_row"]=None
+     st.session_state["batch_source_name"]=upload.name
+     st.session_state["batch_upload_digest"]=upload_digest
+  except pd.errors.EmptyDataError:
+   st.error("The uploaded file has no CSV header or applicant rows. Download the populated sample above or upload a valid CSV.")
   except Exception as exc:
    st.error(f"Batch scoring failed: {exc}")
 
