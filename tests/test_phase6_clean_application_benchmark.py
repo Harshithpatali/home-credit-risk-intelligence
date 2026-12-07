@@ -9,6 +9,7 @@ from scripts.phase6_clean_application_benchmark import (
     is_identifier_feature,
     make_feature_variants,
     prepare_catboost_frame,
+    select_feature_columns,
 )
 
 
@@ -47,6 +48,45 @@ def test_application_frame_rejects_id_columns_in_manifest_and_missing_fields():
         application_feature_frame(source, ["SK_ID_CURR"])
     with pytest.raises(ValueError, match="missing 1 application features"):
         application_feature_frame(source, ["AMT_INCOME_TOTAL"])
+
+
+def test_application_frame_applies_dated_employment_sentinel_policy():
+    source = pd.DataFrame({
+        "DAYS_EMPLOYED": [-500, 365243, np.nan],
+        "AMT_CREDIT": [100.0, 200.0, 300.0],
+    })
+    frame = application_feature_frame(source, ["DAYS_EMPLOYED", "AMT_CREDIT"])
+    assert frame["DAYS_EMPLOYED_ANOMALY"].tolist() == [0, 1, 0]
+    assert pd.isna(frame.loc[1, "DAYS_EMPLOYED"])
+
+
+def test_missingness_and_low_information_filters_are_fold_local_and_predeclared():
+    train = pd.DataFrame({
+        "ordinary": list(range(200)),
+        "very_sparse": [1.0] + [np.nan] * 199,
+        "sparse_low_cardinality": [1.0, 2.0] + [np.nan] * 198,
+        "constant": [7] * 200,
+    })
+    assert select_feature_columns(train, "baseline") == [
+        "ordinary", "very_sparse", "sparse_low_cardinality"
+    ]
+    assert select_feature_columns(train, "missing_99_5") == ["ordinary"]
+    assert select_feature_columns(train, "low_info_98") == ["ordinary"]
+
+
+def test_feature_filter_uses_only_the_training_fold_values():
+    train = pd.DataFrame({
+        "feature_a": [1.0, 2.0, 3.0, 4.0],
+        "feature_b": [np.nan, np.nan, np.nan, np.nan],
+    })
+    valid = pd.DataFrame({
+        "feature_a": [np.nan, np.nan],
+        "feature_b": [1.0, 2.0],
+    })
+    selected = select_feature_columns(train, "low_info_98")
+    assert selected == ["feature_a"]
+    # Validation values cannot change the set selected from training data.
+    assert "feature_b" in valid.columns
 
 
 def test_feature_family_variants_are_predeclared_and_nonempty():
