@@ -296,10 +296,18 @@ with batch_tab:
                     csv_template,"home_credit_batch_template.csv","text/csv")
  sample_path=ROOT/"data"/"home_credit_batch_scoring_30.csv"
  if sample_path.exists():
-  st.download_button("Download populated 30-applicant sample CSV",
-                     sample_path.read_bytes(),"home_credit_batch_scoring_30.csv","text/csv",
-                     help="A ready-to-score example with 30 applicants and all expected model fields.")
-  st.caption("The blank template contains headers only. Use the populated sample to test the scorer, or add real applicant rows to the blank template.")
+  try:
+   sample_header=pd.read_csv(sample_path,nrows=0).columns.astype(str).tolist()
+   expected_sample_header=["SK_ID_CURR",*feature_columns]
+   if sample_header==expected_sample_header:
+    st.download_button("Download populated 30-applicant sample CSV",
+                       sample_path.read_bytes(),"home_credit_batch_scoring_30.csv","text/csv",
+                       help="A ready-to-score example verified against the active model feature schema.")
+    st.caption("The populated sample schema matches the active bundle. The blank template contains headers only.")
+   else:
+    st.info("The sample CSV is being regenerated for the active model schema. Use the blank template only after adding applicant rows.")
+  except Exception as exc:
+   st.warning(f"The sample CSV could not be validated against this model: {type(exc).__name__}: {exc}")
  upload=st.file_uploader("Upload feature-engineered applicant CSV",type=["csv"],key="batch_upload")
  upload_digest=hashlib.sha256(upload.getvalue()).hexdigest() if upload is not None else None
  if upload is not None:
