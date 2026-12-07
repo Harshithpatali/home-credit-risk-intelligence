@@ -119,6 +119,37 @@ def test_complete_export_rejects_non_contiguous_source_row_references():
         export_batch_results(incomplete)
 
 
+def test_published_30_row_sample_has_complete_consistent_predictions():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    applicants = pd.read_csv(root / "data" / "home_credit_batch_scoring_30.csv")
+    predictions = pd.read_csv(root / "data" / "home_credit_batch_predictions_30.csv")
+
+    assert applicants.shape == (30, 461)
+    assert predictions.shape == (30, 4)
+    assert predictions.columns.tolist() == [
+        "Customer ID",
+        "Predicted probability",
+        "Absolute probability band",
+        "Relative probability group",
+    ]
+    assert applicants["SK_ID_CURR"].notna().all()
+    assert applicants["SK_ID_CURR"].astype(str).is_unique
+    assert predictions["Customer ID"].astype(str).is_unique
+    assert set(predictions["Customer ID"].astype(str)) == set(
+        applicants["SK_ID_CURR"].astype(str)
+    )
+    assert predictions["Predicted probability"].between(0, 1).all()
+    assert predictions["Predicted probability"].is_monotonic_decreasing
+    assert predictions["Absolute probability band"].tolist() == risk_categories(
+        predictions["Predicted probability"].to_numpy()
+    ).tolist()
+    assert predictions["Relative probability group"].tolist() == relative_probability_groups(
+        predictions["Predicted probability"].to_numpy()
+    ).tolist()
+
+
 def test_build_batch_results_rejects_mismatched_rows_and_invalid_probabilities():
     with pytest.raises(ValueError, match="row count"):
         build_batch_results(pd.DataFrame({"x": [1]}), [0.1, 0.2])
