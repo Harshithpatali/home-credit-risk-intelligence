@@ -28,6 +28,31 @@ HISTORY_TABLES = (
 EXCLUDED_NUMERIC = {
     "SK_ID_CURR", "SK_ID_BUREAU", "SK_ID_PREV", "SK_ID", "TARGET",
 }
+NUMERIC_SQL_PREFIXES = (
+    "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT",
+    "FLOAT", "DOUBLE", "DECIMAL",
+)
+
+
+def is_identifier_column(name: str) -> bool:
+    """Identify relationship keys, including DuckDB collision suffixes.
+
+    DuckDB can rename a duplicate selected column such as SK_ID_CURR to
+    SK_ID_CURR_1. Strip only a trailing numeric collision suffix; do not
+    accidentally remove legitimate application variables such as DAYS_ID_PUBLISH.
+    """
+    canonical = re.sub(r"_\\d+$", "", str(name).strip()).upper()
+    return canonical in EXCLUDED_NUMERIC
+
+
+def numeric_columns_to_aggregate(schema_rows) -> list[tuple[str, str]]:
+    """Return numeric source columns after excluding applicant/relationship IDs."""
+    selected = []
+    for row in schema_rows:
+        name, dtype = str(row[0]), str(row[1]).upper()
+        if not is_identifier_column(name) and dtype.startswith(NUMERIC_SQL_PREFIXES):
+            selected.append((name, dtype))
+    return selected
 
 
 def required_env() -> str:
@@ -163,21 +188,21 @@ def main() -> None:
             # Resolve SK_ID_CURR for history tables whose native key is SK_ID_PREV.
             con.execute("""
                 CREATE VIEW credit_card_customer AS
-                SELECT p.SK_ID_CURR, c.* EXCLUDE (SK_ID_PREV)
+                SELECT p.SK_ID_CURR, c.* EXCLUDE (SK_ID_PREV, SK_ID_CURR)
                 FROM credit_card_balance c
                 INNER JOIN (SELECT DISTINCT SK_ID_PREV, SK_ID_CURR FROM previous_application)
                     p USING (SK_ID_PREV)
             """)
             con.execute("""
                 CREATE VIEW installments_customer AS
-                SELECT p.SK_ID_CURR, i.* EXCLUDE (SK_ID_PREV)
+                SELECT p.SK_ID_CURR, i.* EXCLUDE (SK_ID_PREV, SK_ID_CURR)
                 FROM installments_payments i
                 INNER JOIN (SELECT DISTINCT SK_ID_PREV, SK_ID_CURR FROM previous_application)
                     p USING (SK_ID_PREV)
             """)
             con.execute("""
                 CREATE VIEW pos_cash_customer AS
-                SELECT p.SK_ID_CURR, p0.* EXCLUDE (SK_ID_PREV)
+                SELECT p.SK_ID_CURR, p0.* EXCLUDE (SK_ID_PREV, SK_ID_CURR)
                 FROM POS_CASH_balance p0
                 INNER JOIN (SELECT DISTINCT SK_ID_PREV, SK_ID_CURR FROM previous_application)
                     p USING (SK_ID_PREV)
@@ -204,13 +229,7 @@ def main() -> None:
                 columns = [row[0] for row in schema]
                 if "SK_ID_CURR" not in columns:
                     raise RuntimeError(f"{view} does not expose SK_ID_CURR")
-                numeric = [
-                    (name, dtype) for name, dtype, *_ in schema
-                    if name not in EXCLUDED_NUMERIC and dtype.upper().startswith(
-                        ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT",
-                         "FLOAT", "DOUBLE", "DECIMAL")
-                    )
-                ]
+                numeric = numeric_columns_to_aggregate(schema)
                 expressions = ["COUNT(*) AS " + qident(f"{safe_name(source_name)}_row_count")]
                 feature_names = [f"{safe_name(source_name)}_row_count"]
                 for column, _dtype in numeric:
@@ -236,9 +255,21 @@ def main() -> None:
                 ).fetchone()[0]
                 if duplicate_check:
                     raise RuntimeError(f"Aggregate {aggregate_view} is not unique by SK_ID_CURR")
+                leaked_identifier_features = [
+                    name for name in feature_names if is_identifier_column(name)
+                ]
+                if leaked_identifier_features:
+                    raise RuntimeError(
+                        f"Identifier-derived features entered {aggregate_view}: "
+                        f"{leaked_identifier_features[:10]}"
+                    )
+                excluded_identifier_columns = [
+                    str(row[0]) for row in schema if is_identifier_column(str(row[0]))
+                ]
                 aggregate_metadata.append({
                     "source_table": source_name, "aggregate_view": aggregate_view,
                     "source_numeric_columns": len(numeric), "feature_columns": feature_names,
+                    "source_columns_excluded": excluded_identifier_columns,
                     "customers_with_history": int(aggregate_rows),
                     "aggregation": "count, mean, min, max, sum, sample standard deviation",
                 })
@@ -339,6 +370,24 @@ def main() -> None:
                 "orphan_relationship_diagnostics": orphan_diagnostics,
                 "train": train_metadata, "test": test_metadata,
                 "train_test_feature_columns_match": True,
+                "application_feature_columns": [
+                    column for column in base_features
+                    if column not in {"SK_ID_CURR", "TARGET"}
+                    and not is_identifier_column(column)
+                ],
+                "historical_aggregate_columns": [
+                    feature for aggregate in aggregate_metadata
+                    for feature in aggregate["feature_columns"]
+                ],
+                "excluded_identifier_columns": sorted({
+                    column
+                    for aggregate in aggregate_metadata
+                    for column in aggregate.get("source_columns_excluded", [])
+                }),
+                "identifier_leakage_policy": (
+                    "Exact SK_ID keys and DuckDB numeric collision variants such as SK_ID_CURR_1 "
+                    "are excluded from every historical numeric aggregation."
+                ),
                 "target_present_only_in_train": True,
                 "customer_key": "SK_ID_CURR",
                 "point_in_time_status": "not_proven",
