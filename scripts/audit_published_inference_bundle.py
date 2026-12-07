@@ -10,6 +10,11 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import joblib
 import numpy as np
@@ -18,7 +23,6 @@ import pandas as pd
 from dashboard.bundle_utils import validate_bundle
 from dashboard.inference import predict_probabilities, prepare_features
 
-ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_PATH = ROOT / "artifacts" / "home_credit_inference_bundle.joblib"
 REPORT_PATH = ROOT / "artifacts" / "phase6_clean_application_benchmark_report.json"
 OUTPUT_PATH = ROOT / "artifacts" / "phase6_inference_audit.json"
