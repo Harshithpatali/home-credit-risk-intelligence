@@ -1,103 +1,70 @@
 # Home Credit Risk Intelligence — modelling and deployment
 
-## What is implemented
+## Active model contract
 
-This repository builds a customer-level credit-risk research pipeline over the Home Credit Default Risk dataset. Original and processed datasets remain in a private Cloudflare R2 bucket; only source code, tests and documentation are stored in GitHub.
+The active Streamlit scorer is the Phase 6 application-only portfolio model. It is not the older Phase 2F 460-feature model. Its ordered feature schema is versioned inside `artifacts/home_credit_inference_bundle.joblib`; its matching evidence is `artifacts/phase6_clean_application_benchmark_report.json`.
 
-### Pipeline
+The scorer can be LightGBM or CatBoost. The bundle records `model_type`, `candidate`, `feature_columns`, `feature_count`, `categorical_columns`, `ratio_features`, `calibration_method`, `training_source_sha256`, and `point_in_time_status`. The dashboard verifies the bundle checksum and rejects identifier-derived inputs, historical aggregates, unsupported model types and any lending decision threshold.
 
-1. Kaggle ingestion → immutable raw CSVs in R2 with SHA-256 manifest.
-2. Source audit and Parquet conversion → schema, null, sentinel and relationship reports.
-3. Customer-level feature engineering → history tables mapped to customer IDs and aggregated before joins.
-4. SQL-led EDA → missingness, target-conditioned numeric summaries and low-cardinality categorical risk profiles.
-5. Model benchmark → stratified validation, train-only preprocessing, Logistic Regression baseline and LightGBM.
-6. R2 artifacts → selected model, validation report and unlabeled test-set risk scores.
-7. FastAPI scoring service → individual and batch inference.
-8. Streamlit dashboard → validation evidence, individual scoring and batch scoring.
+## Feature engineering and identifier-leak correction
 
-## Current validation design
+Historical source tables are aggregated for data exploration, but their values are not part of the active scorer until point-in-time lineage has been proved.
 
-- One stratified 80/20 development/validation split, random seed 42.
-- Model selection uses validation PR-AUC as the primary metric and ROC-AUC as the secondary metric.
-- Logistic Regression uses class weighting and sparse-compatible preprocessing.
-- LightGBM uses class weighting and regularization.
-- Numeric values: median imputation, missingness indicators and sparse-compatible scaling.
-- Categorical values: most-frequent imputation and one-hot encoding with infrequent-category grouping.
-- Imputers, scalers and encoders are fitted on development training data only.
-- Decision threshold is selected on validation to maximize F1 over a threshold grid.
-- Selected model is refitted on all labelled training customers after validation model selection.
-- The Kaggle test set has no labels; its scores are predictions, not measured test performance.
+The history mapping must never select a duplicate child `SK_ID_CURR` alongside the parent applicant key. DuckDB can rename the second field to `SK_ID_CURR_1`, which must not enter numeric aggregates. The feature builder excludes applicant and relationship IDs, including collision suffixes, and blocks identifier-derived aggregate feature names. `DAYS_ID_PUBLISH` is not an identifier key and is not removed by this rule.
 
-A single holdout is an initial benchmark, not a final statistical guarantee. Follow-up work should include repeated stratified cross-validation, subgroup stability, calibration analysis, confidence intervals and cost-sensitive threshold analysis before any real credit decision use.
+The feature manifest records the exact application-level feature schema, historical aggregate schema, excluded identifier keys, source checksums and `point_in_time_status: not_proven`. Feature engineering writes run-specific Parquet and then promotes verified outputs to `features/latest/`. Raw source objects are immutable.
+
+## Phase 6 model comparison
+
+Phase 6 reads `features/latest/features_train.parquet` and `features/latest/feature_manifest.json`, selects only manifest-declared application columns, and excludes historical aggregate features. It reconstructs four application ratios only when the required source fields exist.
+
+Candidates are compared with the same three repeats of three-fold stratified OOF splits on the reconstructed Phase 1 development pool:
+- LightGBM shallow regularized baseline;
+- LightGBM stronger regularization;
+- LightGBM higher capacity;
+- LightGBM with balanced class weights;
+- LightGBM ablations without external source scores, derived ratios, or sensitive-adjacent/proxy fields;
+- CatBoost with native categorical input handling.
+
+Reported metrics include PR-AUC, ROC-AUC, Brier score, log loss, cross-fitted sigmoid calibration metrics, and precision/recall/lift at fixed review capacities. Feature ablations are descriptive predictive diagnostics, not causal feature effects and not fairness certification.
+
+The candidate with the highest mean repeated-OOF raw PR-AUC is refitted on labelled training rows after the comparison and published as an application-only portfolio bundle. The OOF-fitted sigmoid calibrator's transfer to this final refit is approximate and explicitly documented. No lending threshold or predicted class label is published.
+
+## Validation limitations
+
+The Home Credit 2018 source does not expose a verified application decision timestamp for each row. Historical aggregates have not been reconstructed strictly as of the decision time. Application-table-only features avoid this historical-table dependency, but their per-field availability has not received an independent timestamp audit.
+
+The Kaggle test split is unlabelled. The prior Phase 1 random holdout was already inspected and is not a fresh final test. Phase 2/3/4/6 repeated and nested stratified validation are development diagnostics, not temporal or independent external validation. A future external evaluation requires a separate compatible cohort with fully matured labels, documented provenance and a point-in-time audited feature pipeline.
+
+Sensitive-adjacent and proxy fields require governance review. An ablation with or without such fields does not establish fairness or justify automated removal. Do not use this research model for real lending eligibility, pricing, underwriting or adverse action.
+
+## Streamlit deployment
+
+1. Create the Streamlit Community Cloud app from this repository.
+2. Set the main file path to `dashboard/app.py`.
+3. Use `dashboard/requirements.txt`, which includes Streamlit, LightGBM, CatBoost and inference dependencies.
+4. The `R2 Verification and Feature Engineering` workflow validates the corrected feature builder and rebuilds R2 features.
+5. A successful feature build triggers `Home Credit — Phase 6 Clean Application Benchmark`.
+6. A successful Phase 6 run publishes its bundle and report; `Publish audited Streamlit inference bundle` downloads and validates them into repository artifacts.
+7. The dashboard exposes its build ID, model type, model version, feature schema size and calibration method in the sidebar.
+
+No R2 credentials or model downloads are needed at Streamlit scoring time. Only load joblib bundles generated by the trusted workflow; never accept a user-uploaded model file.
+
+## Batch scoring
+
+Batch uploads must match the active bundle schema. The schema can change when a different model is selected; do not assume a static 460-feature CSV. `SK_ID_CURR` is metadata, not a model feature. Missing required columns, extra columns, duplicate identifiers and all-null applicant rows are rejected. Valid nulls within present columns are processed by the fitted model.
+
+The dashboard displays the complete uploaded batch in one table sorted by predicted probability. CSV export checks that the exported row count equals the number of uploaded applicants. Absolute probability bands are illustrative display bands only; relative thirds only rank applicants inside the current upload. The model does not estimate applicant-level confidence intervals or uncertainty.
 
 ## R2 object layout
 
 | Prefix | Purpose |
 |---|---|
-| `raw/` | Original Kaggle CSVs |
-| `metadata/` | Ingestion manifest |
-| `processed/` | Source Parquet and integrity reports |
-| `features/` | Customer-level train/test features |
-| `analysis/` | SQL EDA reports |
-| `models/runs/<run-id>/` | Versioned model and report |
-| `models/latest/` | Current model and report |
-| `predictions/runs/<run-id>/` | Versioned unlabeled test predictions |
-| `predictions/latest/` | Current test risk scores |
+| `raw/` | Immutable source files |
+| `processed/` | Audited source Parquet and integrity reports |
+| `features/runs/` | Run-specific customer feature tables and manifest |
+| `features/latest/` | Latest verified feature tables and manifest |
+| `phase6/clean-application-benchmark/runs/` | Versioned clean-model report and scorer |
+| `phase6/clean-application-benchmark/latest/` | Latest clean-model report and scorer |
 
-The R2 bucket must remain private. Do not commit datasets, model binaries, access keys or API tokens to GitHub.
-
-## GitHub Actions sequence
-
-- `Statistical Investigation and Parquet Processing` runs on push to main.
-- `R2 Verification and Feature Engineering` runs on push to main.
-- `SQL EDA and Risk Profiling` runs after successful feature engineering.
-- `Model Benchmark and Risk Scoring` runs after successful SQL EDA.
-- `CI` runs unit tests and compile checks on pushes and pull requests.
-
-Because workflow_run events are asynchronous, check each run's conclusion in Actions. A green upstream workflow does not imply downstream modelling has completed.
-
-## Deploy FastAPI to Render
-
-The repository includes `render.yaml` and a `Procfile`. Create a Render Web Service from this repository, choose the Python runtime, and configure:
-
-- `R2_BUCKET` = `home-credit-risk-data`
-- `R2_ENDPOINT_URL` = your account's R2 S3 endpoint
-- `AWS_ACCESS_KEY_ID` = bucket-scoped R2 access key
-- `AWS_SECRET_ACCESS_KEY` = matching secret
-- `MODEL_R2_KEY` = `models/latest/model.joblib`
-- `MODEL_REPORT_R2_KEY` = `models/latest/model_report.json`
-
-Never put secrets in the repository or Streamlit source. The service downloads the model from private R2 during startup. Free instances may sleep and cold-start; model download and loading time depends on artifact size.
-
-Health endpoint: `GET /health`
-
-Metadata endpoint: `GET /metadata`
-
-Single prediction: `POST /predict` with `{"features": {"AMT_CREDIT": 100000}}`. You may supply only the features you know; omitted features are treated as missing and passed through the fitted imputers. The API ignores `SK_ID_CURR` and extra fields.
-
-Batch prediction: `POST /predict/batch` with `{"records": [{...}, {...}]}` (maximum 500 rows per request).
-
-## Deploy Streamlit to Streamlit Community Cloud
-
-1. Create a Streamlit app from this repository.
-2. Set the main file path to `dashboard/app.py`.
-3. Add `API_URL` to Streamlit secrets or app environment variables, pointing to the Render service base URL.
-4. Deploy and verify the health indicator, validation metrics and scoring tabs.
-
-## Interpretation and responsible-use limitations
-
-This is a portfolio research project, not a production credit underwriting system. Model probabilities are not automatically calibrated probabilities of default. The threshold is selected to maximize F1, not to optimize lender economics or satisfy policy constraints. Global feature importance is not causal and is not an adverse-action reason code. The dataset may encode historical biases; no fairness or legal compliance claim is made. Do not use these outputs to make real lending, eligibility or pricing decisions.
-
-## Reproducibility and audit trail
-
-Each modelling run records its UTC run ID, data dimensions, feature counts, split seed, preprocessing policy, both validation metric sets, selected model, threshold, feature importance and R2 artifact hashes. Raw data and model artifacts remain in R2. The Git commit SHA and Actions run provide the code/workflow audit trail.
-
-## Remaining production-grade extensions
-
-- Repeated stratified CV and bootstrap confidence intervals.
-- Calibration curves, Brier decomposition and calibration methods fitted without holdout leakage.
-- Segment-level recall/precision, stability and error analysis.
-- Expected-cost analysis with explicitly documented business assumptions.
-- SHAP local/global explanations with stability checks and clear non-causal language.
-- Authentication, rate limiting, structured request logging and PII controls for any public API.
-- Model monitoring, drift detection, retraining policy and artifact rollback.
+Keep R2 private. Do not commit raw applicant records, data files, credentials or unrelated experiment artifacts to GitHub.
