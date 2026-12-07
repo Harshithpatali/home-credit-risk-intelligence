@@ -211,10 +211,16 @@ with single_tab:
   try:
    payload=json.loads(raw_json)
    if not isinstance(payload,dict): raise ValueError("Input must be a single JSON object.")
-   frame,missing=prepare_features(pd.DataFrame([payload]),bundle)
+   frame,missing=prepare_features(
+    pd.DataFrame([payload]),bundle,allow_missing_columns=True
+   )
    probability=float(predict_probabilities(bundle,frame)[0])
    st.metric("Estimated probability of payment difficulties",f"{probability:.2%}")
-   if missing: st.warning(f"{len(missing)} model columns were omitted and supplied as null. Provide source features for meaningful scoring.")
+   if missing:
+    st.warning(f"{len(missing)} model columns were omitted and supplied as null: {missing[:12]}. This score has incomplete feature coverage.")
+   missing_share=float(frame.isna().mean(axis=1).iloc[0])
+   if missing_share>0.50:
+    st.warning(f"{missing_share:.1%} of this applicant's model inputs are null. Treat this estimate cautiously and provide the complete engineered feature profile.")
    st.caption(f"Model version: {model_version} · Calibration: {calibration_method}")
    st.info(DISCLAIMER)
   except Exception as exc: st.error(f"Could not score this applicant: {exc}")
@@ -245,14 +251,13 @@ with batch_tab:
     elif len(data)>5000:
      st.error("For this free-tier demo, upload at most 5,000 rows.")
     elif st.button("Score uploaded applicants",type="primary",key="run_batch_scoring"):
-     frame,missing=prepare_features(data,bundle)
+     frame,_=prepare_features(data,bundle)
      probabilities=predict_probabilities(bundle,frame)
      results=build_batch_results(data,probabilities)
      run_id=int(st.session_state.get("batch_run_id",0))+1
      st.session_state["batch_run_id"]=run_id
      st.session_state["batch_results"]=results
      st.session_state["batch_features"]=frame
-     st.session_state["batch_missing_features"]=missing
      st.session_state["batch_selected_row"]=None
      st.session_state["batch_source_name"]=upload.name
      st.session_state["batch_upload_digest"]=upload_digest
