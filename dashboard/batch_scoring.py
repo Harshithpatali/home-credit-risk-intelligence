@@ -35,9 +35,12 @@ def relative_probability_groups(probabilities: np.ndarray | list[float]) -> np.n
     values = _validated_probabilities(probabilities)
     if len(values) == 0:
         return np.asarray([], dtype=object)
-    percentile_rank = pd.Series(values).rank(method="average", pct=True).to_numpy()
+    if len(values) == 1:
+        return np.asarray(["Middle third"], dtype=object)
+    average_rank = pd.Series(values).rank(method="average").to_numpy()
+    percentile_position = (average_rank - 1.0) / (len(values) - 1.0)
     return np.select(
-        [percentile_rank <= (1.0 / 3.0), percentile_rank <= (2.0 / 3.0)],
+        [percentile_position <= (1.0 / 3.0), percentile_position <= (2.0 / 3.0)],
         ["Lower third", "Middle third"],
         default="Upper third",
     )
