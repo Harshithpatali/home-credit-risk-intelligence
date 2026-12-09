@@ -32,6 +32,7 @@ def test_fairness_reports_group_metrics_and_small_group_suppression():
     b = report.loc[report.group == "B"].iloc[0]
     assert a.status == "DESCRIPTIVE_ONLY"
     assert "fpr_ci95_low" in report.columns
+    assert {"calibration_intercept", "calibration_slope", "calibration_ece"}.issubset(report.columns)
     assert b.status == "SUPPRESSED_SMALL_GROUP"
 
 
