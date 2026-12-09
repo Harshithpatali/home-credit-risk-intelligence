@@ -267,8 +267,15 @@ st.sidebar.caption(f"Dashboard build: {APP_BUILD_ID}")
 feature_audit_path=ROOT/"docs"/"feature_availability_audit.csv"
 point_in_time_verified=False
 if feature_audit_path.exists():
-    audit_status=pd.read_csv(feature_audit_path)["available_at_decision"].astype(str)
-    point_in_time_verified=bool((audit_status=="VERIFIED_PRE_DECISION").all() and len(audit_status)==len(feature_columns))
+    feature_audit_runtime=pd.read_csv(feature_audit_path)
+    audit_status=feature_audit_runtime["available_at_decision"].astype(str)
+    audit_features=feature_audit_runtime["feature"].astype(str)
+    point_in_time_verified=bool(
+        len(audit_features)==len(feature_columns)
+        and audit_features.is_unique
+        and set(audit_features)==set(feature_columns)
+        and (audit_status=="VERIFIED_PRE_DECISION").all()
+    )
 if not point_in_time_verified:
     st.sidebar.warning("Point-in-time feature availability is NOT VERIFIED. Scoring is research-only.")
 research_ack=st.sidebar.checkbox("I understand feature timing is unverified and will use scores for research only.",value=False)
