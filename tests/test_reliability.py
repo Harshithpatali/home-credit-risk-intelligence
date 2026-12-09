@@ -71,9 +71,14 @@ def test_feature_timing_gate_fails_closed_and_requires_exact_schema():
     audit = pd.DataFrame({
         "feature": ["A", "B"],
         "available_at_decision": ["VERIFIED_PRE_DECISION", "NOT_VERIFIED"],
+        "evidence_reference": ["source://a", "source://b"],
+        "reviewer": ["reviewer-a", "reviewer-b"],
+        "review_date": ["2026-12-01", "2026-12-01"],
     })
     assert not feature_timing_gate(audit, ["A", "B"])
     audit["available_at_decision"] = "VERIFIED_PRE_DECISION"
     assert feature_timing_gate(audit, ["A", "B"])
     assert not feature_timing_gate(audit, ["A", "B", "C"])
     assert not feature_timing_gate(pd.concat([audit, audit.iloc[[0]]]), ["A", "B"])
+    audit.loc[0, "evidence_reference"] = ""
+    assert not feature_timing_gate(audit, ["A", "B"])
