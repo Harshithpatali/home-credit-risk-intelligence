@@ -244,16 +244,32 @@ def shap_contributions(model, frame: pd.DataFrame, max_rows: int = 1):
         raise RuntimeError("Install the optional 'shap' dependency to enable local explanations.") from exc
     if len(frame) > max_rows:
         raise ValueError(f"Explain at most {max_rows} row(s) at a time.")
-    estimator = getattr(model, "booster_", None) or model
     try:
+        explain_frame = frame
+        feature_names = list(frame.columns)
+        estimator = model
+        # For sklearn Pipelines, transform through fitted preprocessing and explain
+        # the final tree estimator. The output names are transformed feature names.
+        if hasattr(model, "steps") and model.steps:
+            estimator = model.steps[-1][1]
+            if len(model.steps) > 1:
+                transformer = model[:-1]
+                explain_frame = transformer.transform(frame)
+                if hasattr(transformer, "get_feature_names_out"):
+                    feature_names = list(transformer.get_feature_names_out())
+                else:
+                    feature_names = [f"transformed_feature_{i}" for i in range(explain_frame.shape[1])]
+        estimator = getattr(estimator, "booster_", None) or estimator
         explainer = shap.TreeExplainer(estimator)
-        values = explainer.shap_values(frame)
+        values = explainer.shap_values(explain_frame)
         if isinstance(values, list):
             values = values[-1]
         arr = np.asarray(values)
         if arr.ndim == 3:
             arr = arr[:, :, -1]
-        contributions = pd.DataFrame({"feature": frame.columns, "shap_value": arr[0]})
+        if len(feature_names) != arr.shape[1]:
+            feature_names = [f"feature_{i}" for i in range(arr.shape[1])]
+        contributions = pd.DataFrame({"feature": feature_names, "shap_value": arr[0]})
         return contributions.reindex(contributions.shap_value.abs().sort_values(ascending=False).index)
     except Exception as exc:
         raise RuntimeError(f"TreeSHAP could not explain this model pipeline: {type(exc).__name__}: {exc}") from exc
