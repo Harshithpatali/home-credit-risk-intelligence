@@ -551,7 +551,7 @@ with analyst_tab:
          group_values=group_values+" × "+labelled[intersection_col].astype("string").fillna("__MISSING__")
         fairness=fairness_diagnostics(labelled[y_col],labelled[p_col],group_values,threshold=float(threshold),min_group_size=int(min_group))
         st.dataframe(fairness,use_container_width=True,hide_index=True)
-        st.caption("Group ROC-AUC/PR-AUC, Brier score, FPR/FNR and analysis-threshold selection rates are descriptive. Wilson 95% intervals are shown for rates; bootstrap 95% intervals for AUC/PR-AUC/Brier; small groups are suppressed. Intersectional categories can be formed by selecting a second field. This is not a fairness certification.")
+        st.caption("Group ROC-AUC/PR-AUC, calibration intercept/slope/ECE, Brier score, FPR/FNR and positive-prediction rates at the analysis-only threshold are descriptive. They are not credit-approval selection rates because no decision policy is defined. Wilson 95% intervals are shown for rates; bootstrap 95% intervals for AUC/PR-AUC/Brier; small groups are suppressed. Intersectional categories can be formed by selecting a second field. This is not a fairness certification.")
        except Exception as exc: st.error(f"Fairness audit failed: {exc}")
      else:
       st.info("No separate group field is available in this evaluation file.")
