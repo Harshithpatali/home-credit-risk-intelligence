@@ -27,6 +27,64 @@ DISCLAIMER=("Application-table-only portfolio research demonstration. Applicatio
             "advice, eligibility determinations, or regulatory adverse-action reasons.")
 APP_BUILD_ID="analyst-reliability-workbench-2026-12-09-v1"
 
+def _humanize_evidence_key(value):
+    """Turn machine-oriented evidence keys into readable dashboard labels."""
+    label = str(value).replace("_", " ").replace("-", " ").strip()
+    return label[:1].upper() + label[1:] if label else "Evidence"
+
+
+def _format_evidence_value(value):
+    if value is None:
+        return "Not reported"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, float):
+        return f"{value:,.6g}"
+    if isinstance(value, (int, np.integer)):
+        return f"{value:,}"
+    return str(value)
+
+
+def render_structured_evidence(value, raw_label="Technical details (raw evidence)"):
+    """Render audit/model evidence for people while retaining the exact source JSON."""
+    def render_node(node, depth=0):
+        if isinstance(node, dict):
+            scalar_items = [(key, item) for key, item in node.items()
+                            if not isinstance(item, (dict, list))]
+            nested_items = [(key, item) for key, item in node.items()
+                            if isinstance(item, (dict, list))]
+            if scalar_items:
+                table = pd.DataFrame({
+                    "Field": [_humanize_evidence_key(key) for key, _ in scalar_items],
+                    "Value": [_format_evidence_value(item) for _, item in scalar_items],
+                })
+                st.dataframe(table, use_container_width=True, hide_index=True)
+            for key, item in nested_items:
+                with st.expander(_humanize_evidence_key(key)):
+                    render_node(item, depth + 1)
+        elif isinstance(node, list):
+            if not node:
+                st.caption("No items reported.")
+            elif all(isinstance(item, dict) for item in node):
+                table = pd.DataFrame(node)
+                table.columns = [_humanize_evidence_key(column) for column in table.columns]
+                st.dataframe(table, use_container_width=True, hide_index=True)
+            elif all(not isinstance(item, (dict, list)) for item in node):
+                for item in node:
+                    st.markdown(f"- {_format_evidence_value(item)}")
+            else:
+                for index, item in enumerate(node, start=1):
+                    with st.expander(f"Evidence item {index}"):
+                        render_node(item, depth + 1)
+        else:
+            st.write(_format_evidence_value(node))
+
+    render_node(value)
+    with st.expander(raw_label):
+        st.json(value)
+
+
+
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
 from dashboard.batch_scoring import build_batch_results, export_batch_results
@@ -145,7 +203,7 @@ with eda_tab:
                     st.bar_chart(levels.set_index("value")[["default_rate"]])
                     st.dataframe(levels,use_container_width=True,hide_index=True)
         with st.expander("SQL EDA methodology and limitations"):
-            st.write(eda_data.get("methodology",[]))
+            render_structured_evidence(eda_data.get("methodology", []))
             st.caption(f"Run: {eda_data.get('run_id','unknown')} · Engine: {eda_data.get('sql_engine','DuckDB')}")
 
 with cleaning_tab:
@@ -184,9 +242,9 @@ with cleaning_tab:
                 if frame.empty: st.caption("No snapshot data available.")
                 else: st.dataframe(frame,use_container_width=True,hide_index=True)
         st.markdown("**Approved cleaning principles**")
-        st.write(quality_data.get("cleaning_policy",[]))
+        render_structured_evidence(quality_data.get("cleaning_policy", []))
         st.markdown("**Interpretation limitations**")
-        st.write(quality_data.get("limitations",[]))
+        render_structured_evidence(quality_data.get("limitations", []))
         st.caption("This dashboard presents audit evidence. It does not silently modify or delete raw records. Cleaning transformations remain versioned and are governed by docs/PHASE1_DATA_CLEANING_POLICY.md.")
 
 with metrics_tab:
@@ -254,8 +312,10 @@ with metrics_tab:
                 st.bar_chart(cal_df[["brier","log_loss"]])
                 st.dataframe(cal_df,use_container_width=True)
             with st.expander("Candidate selection rules and limitations"):
-                st.json(decision)
-                st.write(phase2f_data.get("limitations",[]))
+                st.markdown("**Candidate selection rules**")
+                render_structured_evidence(decision)
+                st.markdown("**Interpretation limitations**")
+                render_structured_evidence(phase2f_data.get("limitations", []))
 
 st.markdown("""
 <style>
@@ -526,7 +586,8 @@ if st.session_state.get("batch_history"):
 
 with evidence_tab:
  st.subheader("Model validation evidence")
- st.write({"model_name":model_name,"model_version":model_version,"candidate":bundle.get("candidate"),
+ metadata_evidence = {
+  "model_name":model_name,"model_version":model_version,"candidate":bundle.get("candidate"),
   "model_type":bundle.get("model_type"),"feature_scope":bundle.get("feature_scope"),
   "uses_historical_aggregates":bundle.get("uses_historical_aggregates"),
   "feature_count":len(feature_columns),"ratio_features":bundle.get("ratio_features",[]),
@@ -535,8 +596,11 @@ with evidence_tab:
   "status":bundle.get("status"),"training_rows":bundle.get("training_rows"),
   "training_source_sha256":bundle.get("training_source_sha256"),
   "point_in_time_status":bundle.get("point_in_time_status"),
-  "external_evaluation_eligible":False})
- if report: st.json(report)
+  "external_evaluation_eligible":False}
+ render_structured_evidence(metadata_evidence, "Technical details (raw model metadata)")
+ if report:
+  st.markdown("#### Benchmark and validation report")
+  render_structured_evidence(report, "Technical details (raw validation report)")
  else: st.info("Phase 6 benchmark evidence is not bundled; scoring should be reviewed against the published release report.")
  st.caption("No lending threshold is defined. This is a portfolio research demonstration, not an underwriting tool.")
 
@@ -587,7 +651,8 @@ with analyst_tab:
      if st.button("Run calibration diagnostics",key="run_calibration_audit"):
       try:
        cal=calibration_diagnostics(labelled[y_col],labelled[p_col])
-       st.write({k:v for k,v in cal.items() if k!="risk_deciles"})
+       calibration_summary={k:v for k,v in cal.items() if k!="risk_deciles"}
+       render_structured_evidence(calibration_summary, "Technical details (raw calibration summary)")
        st.markdown("**Observed vs predicted rate by equal-frequency risk decile**")
        st.line_chart(cal["risk_deciles"].set_index("risk_decile")[["mean_predicted","observed_rate"]])
        st.dataframe(cal["risk_deciles"],use_container_width=True,hide_index=True)
