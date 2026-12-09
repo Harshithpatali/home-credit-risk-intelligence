@@ -26,6 +26,7 @@ Only a documented, independently reviewed evidence record may change a status. D
 The production-style scoring gate must remain closed until all active model features have an approved pre-decision status. This dataset does not currently provide an independently audited decision timestamp, so this repository cannot complete that proof by code alone.
 
 ## Related artefacts
+- `docs/PHASE7_FEATURE_EVIDENCE_REVIEW.md` — dated desk review of all 125 rows, feature-family findings, explicit unresolved reasons, source-document references, code-lineage references, and remaining evidence required.
 
 - `docs/FEATURE_AVAILABILITY_REGISTER.csv` — initial feature inventory.
 - `docs/feature_availability_audit.csv` — reviewable 125-feature evidence register.
@@ -43,4 +44,4 @@ pytest -q tests/test_feature_governance_validator.py tests/test_feature_availabi
 
 The validator checks status vocabulary, duplicate/blank feature names and traceable reviewer evidence for every reviewed row. It returns `release_ready=false` while even one active feature is not `VERIFIED_PRE_DECISION`. A row cannot be marked verified or excluded without an evidence reference, reviewer and ISO-format review date. This validation checks register completeness; it cannot authenticate the truth of a source document or independently prove that an event preceded a historical decision.
 
-**Current result:** 125 active features; 125 `NOT_VERIFIED`; zero verified. Phase 6 remains research-only and blocked from production-style promotion.
+**Current result:** 125 active features; 125 `NOT_VERIFIED`; zero verified. A 2026-12-09 AI-assisted desk review added per-feature reasons, public-document references, code-lineage references and evidence gaps. Human source-owner / independent reviewer sign-off remains pending. See `docs/PHASE7_FEATURE_EVIDENCE_REVIEW.md`. Phase 6 remains research-only and blocked from production-style promotion.
