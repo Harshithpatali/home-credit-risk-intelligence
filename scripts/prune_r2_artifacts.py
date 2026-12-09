@@ -26,6 +26,9 @@ def preserve_r2_key(key: str) -> bool:
         or key.startswith("phase1-audit/latest/")
         or key.startswith("phase1-audit/followup/latest/")
         or key.startswith("phase6/clean-application-benchmark/latest/")
+        or key.startswith("phase3/validation/latest/")
+        or key.startswith("phase4/frozen/latest/")
+        or key.startswith("phase4/reliability/latest/")
     )
 
 
