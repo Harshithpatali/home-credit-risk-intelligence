@@ -39,6 +39,30 @@ A key modelling decision is that the historical aggregate tables are available f
 | Raw and processed data storage | Private Cloudflare R2 bucket |
 | Pipeline orchestration | GitHub Actions |
 
+
+## Portfolio release snapshot (9 December 2026)
+
+This repository intentionally separates two model tracks. They are **not interchangeable** and their metrics must never be combined:
+
+| Track | Scope | Evidence | Current interpretation |
+|---|---|---|---|
+| **Phase 4 frozen baseline** | Historical full-feature pipeline; nine-member LightGBM scorer | Three repeated nested development evaluations; frozen scorer, calibration and diagnostic threshold | Reproducible historical research baseline; not the active dashboard model and not production-approved |
+| **Phase 6 active dashboard scorer** | Application-only schema; 125 features | Separate LightGBM/CatBoost development benchmark and Streamlit inference bundle | Portfolio inference demonstration; all 125 active features remain NOT_VERIFIED for original decision-time availability |
+
+**Phase 4 development metric ranges across the three reported repeats:** ROC-AUC 0.78223–0.78351, PR-AUC 0.27664–0.27820, and Brier score 0.06608–0.06617. These results belong only to the Phase 4 historical full-feature scorer. They are not Phase 6 metrics, temporal validation, independent external validation, or evidence of lending suitability. See [the frozen Phase 4 record](docs/PHASE4_FROZEN_BASELINE.md).
+
+**Phase 6 evidence status:** 125/125 features remain NOT_VERIFIED; the dated feature review is an AI-assisted repository/public-document desk review, not human source-owner approval. No compatible independently matured external cohort has been accepted. See the [125-feature evidence review](docs/PHASE7_FEATURE_EVIDENCE_REVIEW.md), [model release gate](docs/MODEL_RELEASE_GATE.md), and [portfolio readiness note](docs/PORTFOLIO_READINESS.md).
+
+### What the live dashboard demonstrates
+
+- Single-applicant and batch probability scoring with explicit research-only acknowledgement while feature timing is unverified.
+- Model evidence, feature schema and calibration metadata, plus downloadable scored outputs.
+- Local TreeSHAP attribution where supported; attribution is not causality or an approved adverse-action reason.
+- SQL EDA, data-quality evidence, calibration diagnostics, subgroup screening, and drift / out-of-distribution tools.
+- A dedicated project and governance overview that distinguishes the frozen Phase 4 baseline from the active Phase 6 scorer.
+
+The dashboard does not approve or decline applicants, set a lending threshold, or establish independent model validity. See [portfolio limitations and release boundaries](docs/PORTFOLIO_READINESS.md).
+
 ---
 
 ## 2. Architecture and end-to-end flow
