@@ -479,6 +479,13 @@ with evidence_tab:
 
 with analyst_tab:
  st.subheader("Analyst reliability workbench")
+ audit_path=ROOT/"docs"/"feature_availability_audit.csv"
+ if audit_path.exists():
+  feature_audit=pd.read_csv(audit_path)
+  st.markdown("#### Point-in-time feature provenance")
+  st.metric("Active features not yet verified",int((feature_audit["available_at_decision"]=="NOT_VERIFIED").sum()))
+  st.dataframe(feature_audit,use_container_width=True,hide_index=True,height=260)
+  st.caption("No feature is treated as safe until source-system timing evidence is reviewed and recorded.")
  st.warning("Diagnostics require the correct reference population and, for calibration/fairness, observed matured outcomes. Unlabelled batch scores cannot establish accuracy, fairness, or calibration.")
  st.markdown("#### Applicant-level explanation")
  last_frame=st.session_state.get("last_single_frame")
@@ -533,13 +540,18 @@ with analyst_tab:
      group_candidates=[x for x in columns if x not in {y_col,p_col}]
      if group_candidates:
       group_col=st.selectbox("Protected / proxy group field for descriptive fairness review",group_candidates,key="rel_group")
+      intersection_candidates=[x for x in group_candidates if x!=group_col]
+      intersection_col=st.selectbox("Optional second field for intersectional analysis",["None",*intersection_candidates],key="rel_intersection")
       threshold=st.slider("Analysis-only threshold (not a lending policy)",0.01,0.99,0.50,0.01,key="fairness_threshold")
       min_group=st.number_input("Minimum subgroup size",min_value=10,max_value=1000,value=30,step=10,key="fairness_min_group")
       if st.button("Run subgroup fairness diagnostics",key="run_fairness_audit"):
        try:
-        fairness=fairness_diagnostics(labelled[y_col],labelled[p_col],labelled[group_col],threshold=float(threshold),min_group_size=int(min_group))
+        group_values=labelled[group_col].astype("string").fillna("__MISSING__")
+        if intersection_col!="None":
+         group_values=group_values+" × "+labelled[intersection_col].astype("string").fillna("__MISSING__")
+        fairness=fairness_diagnostics(labelled[y_col],labelled[p_col],group_values,threshold=float(threshold),min_group_size=int(min_group))
         st.dataframe(fairness,use_container_width=True,hide_index=True)
-        st.caption("Group ROC-AUC/PR-AUC, Brier score, FPR/FNR and selection-rate estimates are descriptive. Wilson 95% intervals are shown for rates; small groups are suppressed. Review intersectional groups separately. This is not a fairness certification.")
+        st.caption("Group ROC-AUC/PR-AUC, Brier score, FPR/FNR and analysis-threshold selection rates are descriptive. Wilson 95% intervals are shown for rates; bootstrap 95% intervals for AUC/PR-AUC/Brier; small groups are suppressed. Intersectional categories can be formed by selecting a second field. This is not a fairness certification.")
        except Exception as exc: st.error(f"Fairness audit failed: {exc}")
      else:
       st.info("No separate group field is available in this evaluation file.")
@@ -567,7 +579,7 @@ with analyst_tab:
      st.error("The two files have no common active model features.")
     else:
      drift=drift_report(reference[common],current[common],columns=common)
-     st.markdown("**Numeric feature PSI**")
+     st.markdown("**Numeric and categorical feature PSI**")
      st.dataframe(drift.sort_values("psi",ascending=False,na_position="last"),use_container_width=True,hide_index=True)
      numeric_reference=reference[common].select_dtypes(include=[np.number])
      numeric_current=current[common].reindex(columns=numeric_reference.columns)
