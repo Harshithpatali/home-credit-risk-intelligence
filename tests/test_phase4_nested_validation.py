@@ -244,3 +244,32 @@ def test_frozen_development_ensemble_rejects_empty_members():
 def test_phase4_consumes_latest_phase3_publication():
     from scripts.phase4_nested_validation import PHASE3_PREFIX
     assert PHASE3_PREFIX == "phase3/validation/latest"
+
+
+def test_frozen_phase4_baseline_cannot_be_overwritten_without_explicit_authorization():
+    from scripts.phase4_nested_validation import assert_frozen_baseline_is_protected
+
+    class ExistingBaseline:
+        def list_objects_v2(self, **kwargs):
+            return {"Contents": [
+                {"Key": "phase4/frozen/latest/frozen_lightgbm_scorer.joblib"},
+                {"Key": "phase4/frozen/latest/frozen_model_manifest.json"},
+            ]}
+
+    with pytest.raises(RuntimeError, match="already frozen"):
+        assert_frozen_baseline_is_protected(ExistingBaseline(), allow_refreeze=False)
+
+    existing = assert_frozen_baseline_is_protected(
+        ExistingBaseline(), allow_refreeze=True
+    )
+    assert len(existing) == 2
+
+
+def test_initial_phase4_freeze_is_allowed_when_no_baseline_exists():
+    from scripts.phase4_nested_validation import assert_frozen_baseline_is_protected
+
+    class EmptyBucket:
+        def list_objects_v2(self, **kwargs):
+            return {"Contents": []}
+
+    assert assert_frozen_baseline_is_protected(EmptyBucket()) == []
