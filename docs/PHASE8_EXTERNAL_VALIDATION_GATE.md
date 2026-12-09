@@ -49,3 +49,14 @@ Keep this status until all gates pass and the frozen evaluation report has been 
 The existing `scripts/evaluate_frozen_external_cohort.py` currently loads the Phase 4 frozen ensemble and requires its frozen feature schema (the historical full-feature pipeline). It does **not** evaluate the active Phase 6 application-only 125-feature Streamlit bundle. Phase 4's historical-feature lineage is also not independently point-in-time verified.
 
 Therefore, even if the current Phase 4 evaluator passes its own manifest and cohort checks, its result must not be presented as independent validation of the active Phase 6 scorer. A separate Phase 6 evaluator and manifest protocol must be implemented and reviewed before external results can be attributed to the active dashboard model.
+
+
+## Intake and execution controls
+
+See [PHASE8_COHORT_INTAKE.md](PHASE8_COHORT_INTAKE.md) for the evidence bundle, manifest intake checklist, candidate disposition and execution sequence. The evaluator requires four evidence categories and verifies each artifact's SHA-256 before scoring.
+
+The Phase 4 baseline is documented in [PHASE4_FROZEN_BASELINE.md](PHASE4_FROZEN_BASELINE.md). Its current latest R2 artefacts are frozen against routine overwrite. The Phase 4 workflow is manual-only and a refreeze requires an explicit `allow_refreeze=true` input. The script independently checks the R2 prefix and fails closed unless `PHASE4_ALLOW_REFREEZE=true`.
+
+**Scope warning:** the existing evaluator loads the Phase 4 historical full-feature scorer. It does not validate the Phase 6 application-only 125-feature dashboard scorer. No Phase 6 external evaluation may be claimed from Phase 4 results.
+
+**Current external validation status:** `NOT_EVALUATED_COMPATIBLE_COHORT_UNAVAILABLE`. No compatible independently matured cohort has been approved.
