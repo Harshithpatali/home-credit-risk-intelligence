@@ -192,19 +192,41 @@ def population_stability_index(reference, current, bins: int = 10):
     return float(np.sum((c - r) * np.log(c / r)))
 
 
+def categorical_stability_index(reference, current):
+    """Categorical PSI across the union of levels, including missing values."""
+    ref = pd.Series(reference).astype("string").fillna("__MISSING__")
+    cur = pd.Series(current).astype("string").fillna("__MISSING__")
+    if len(ref) < 20 or len(cur) < 20:
+        return np.nan
+    levels = sorted(set(ref.unique()) | set(cur.unique()))
+    if len(levels) > 100:
+        return np.nan
+    r = ref.value_counts(normalize=True).reindex(levels, fill_value=0).to_numpy(dtype=float)
+    c = cur.value_counts(normalize=True).reindex(levels, fill_value=0).to_numpy(dtype=float)
+    r = np.clip(r, 1e-6, None)
+    c = np.clip(c, 1e-6, None)
+    r, c = r / r.sum(), c / c.sum()
+    return float(np.sum((c - r) * np.log(c / r)))
+
+
 def drift_report(reference: pd.DataFrame, current: pd.DataFrame, columns=None):
-    """Feature-level numeric PSI; missing/unsupported features are explicitly marked."""
+    """Feature-level numeric or categorical PSI with explicit evaluation status."""
     selected = list(columns or sorted(set(reference.columns) & set(current.columns)))
     rows = []
     for col in selected:
         if col not in reference or col not in current:
-            rows.append({"feature": col, "psi": np.nan, "status": "MISSING_IN_ONE_POPULATION"})
+            rows.append({"feature": col, "feature_type": "unknown", "psi": np.nan, "status": "MISSING_IN_ONE_POPULATION"})
             continue
-        if not pd.api.types.is_numeric_dtype(reference[col]) or not pd.api.types.is_numeric_dtype(current[col]):
-            rows.append({"feature": col, "psi": np.nan, "status": "NON_NUMERIC_NOT_EVALUATED"})
-            continue
-        value = population_stability_index(reference[col], current[col])
-        rows.append({"feature": col, "psi": value, "status": "EVALUATED" if np.isfinite(value) else "INSUFFICIENT_VARIATION_OR_SAMPLE"})
+        numeric = (pd.api.types.is_numeric_dtype(reference[col]) and
+                   pd.api.types.is_numeric_dtype(current[col]))
+        if numeric:
+            value = population_stability_index(reference[col], current[col])
+            kind = "numeric"
+        else:
+            value = categorical_stability_index(reference[col], current[col])
+            kind = "categorical"
+        status = "EVALUATED" if np.isfinite(value) else "INSUFFICIENT_SAMPLE_OR_HIGH_CARDINALITY"
+        rows.append({"feature": col, "feature_type": kind, "psi": value, "status": status})
     return pd.DataFrame(rows)
 
 
