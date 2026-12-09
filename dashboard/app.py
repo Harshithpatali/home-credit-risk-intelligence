@@ -30,7 +30,7 @@ APP_BUILD_ID="clean-application-only-scorer-2026-12-07-v4"
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
 from dashboard.batch_scoring import build_batch_results, export_batch_results
-from dashboard.reliability import calibration_by_fold, calibration_diagnostics, fairness_diagnostics, drift_report, fit_ood_detector, score_ood, shap_contributions
+from dashboard.reliability import calibration_by_fold, calibration_diagnostics, fairness_diagnostics, drift_report, feature_timing_gate, fit_ood_detector, score_ood, shap_contributions
 from dashboard.inference import (
     find_identifier_derived_features,
     prepare_features,
@@ -268,14 +268,7 @@ feature_audit_path=ROOT/"docs"/"feature_availability_audit.csv"
 point_in_time_verified=False
 if feature_audit_path.exists():
     feature_audit_runtime=pd.read_csv(feature_audit_path)
-    audit_status=feature_audit_runtime["available_at_decision"].astype(str)
-    audit_features=feature_audit_runtime["feature"].astype(str)
-    point_in_time_verified=bool(
-        len(audit_features)==len(feature_columns)
-        and audit_features.is_unique
-        and set(audit_features)==set(feature_columns)
-        and (audit_status=="VERIFIED_PRE_DECISION").all()
-    )
+    point_in_time_verified=feature_timing_gate(feature_audit_runtime,feature_columns)
 if not point_in_time_verified:
     st.sidebar.warning("Point-in-time feature availability is NOT VERIFIED. Scoring is research-only.")
 research_ack=st.sidebar.checkbox("I understand feature timing is unverified and will use scores for research only.",value=False)
