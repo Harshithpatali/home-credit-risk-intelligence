@@ -39,3 +39,10 @@ The bucket keeps only:
 Historical run directories, superseded Phase 2–5 outputs, old models and old prediction exports are not retained in R2. Reproducible scripts, tests and methodological documentation remain in Git.
 
 Use `python scripts/prune_r2_artifacts.py` for a dry run. Review the candidates before running `python scripts/prune_r2_artifacts.py --apply`. The script never deletes raw source objects or allow-listed latest artifacts.
+
+
+## Phase 7 implementation update
+
+A second reviewable register is now available at [feature_availability_audit.csv](feature_availability_audit.csv). It includes source-family classification, field-specific evidence requirements, proxy-risk flags and explicit review fields for all 125 active features. All remain `NOT_VERIFIED`. A test compares the register against the frozen Phase 6 feature list and fails if a feature is omitted, duplicated, or silently marked verified.
+
+The Streamlit analyst workbench exposes calibration, fold stability, subgroup fairness, TreeSHAP, numeric drift and OOD diagnostics. These are analysis tools, not completed evidence: calibration and fairness require matured labelled observations; drift and OOD require a representative reference population. The app does not persist applicant-level scoring history.
