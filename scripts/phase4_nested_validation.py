@@ -28,7 +28,7 @@ except ImportError:
 
 BUCKET = os.getenv("R2_BUCKET", "home-credit-risk-data")
 TRAIN_KEY = "features/latest/features_train.parquet"
-PHASE3_PREFIX = "phase3/validation/runs/20261203T170641Z"
+PHASE3_PREFIX = "phase3/validation/latest"
 PHASE1_HOLDOUT_SEED = 42
 SELECTED_CONFIG = "shallow_trees"
 OUTER_SPLITS = 3
@@ -500,14 +500,18 @@ def main():
             "subgroups": f"{PHASE3_PREFIX}/subgroup_metrics.parquet",
             "calibration": f"{PHASE3_PREFIX}/calibration_bins.parquet",
             "deciles": f"{PHASE3_PREFIX}/risk_deciles.parquet",
+            "phase3_report": f"{PHASE3_PREFIX}/phase3_validation_report.json",
         }
         local = {}
         for name, key in sources.items():
-            path = root / (name + (".joblib" if name == "model" else ".parquet"))
+            suffix = ".json" if name == "phase3_report" else (".joblib" if name == "model" else ".parquet")
+            path = root / (name + suffix)
             s3.head_object(Bucket=BUCKET, Key=key)
             s3.download_file(BUCKET, key, str(path))
             local[name] = path
 
+        phase3_source_report = json.loads(local["phase3_report"].read_text(encoding="utf-8"))
+        phase3_source_run_id = phase3_source_report.get("run_id", "unknown")
         data = pd.read_parquet(local["train"])
         if "TARGET" not in data or "SK_ID_CURR" not in data:
             raise ValueError("Training parquet must contain TARGET and SK_ID_CURR.")
@@ -688,7 +692,7 @@ def main():
                 "note": "Diagnostic threshold only, not an approved lending policy. Freeze before external cohort labels are accessed.",
             },
             "existing_phase3_subgroup_review": {
-                "source_run_id": "20261203T170641Z",
+                "source_run_id": phase3_source_run_id,
                 "rows_reviewed": int(len(existing_subgroups)),
                 "highest_calibration_gap": json_safe_records(subgroup_review.head(10)),
                 "highest_fnr": json_safe_records(subgroup_review.sort_values(
@@ -753,15 +757,15 @@ def main():
                 s3, path, f"phase4/reliability/runs/{run_id}/{filename}",
                 "application/vnd.apache.parquet"
             )
-        scorer_key = f"phase4/frozen/runs/{run_id}/frozen_lightgbm_scorer.joblib"
+        scorer_key = "phase4/frozen/latest/frozen_lightgbm_scorer.joblib"
         upload(s3, scorer_path, scorer_key, "application/octet-stream")
-        model_key = f"phase4/frozen/runs/{run_id}/development_refit_lightgbm.joblib"
+        model_key = "phase4/frozen/latest/development_refit_lightgbm.joblib"
         upload(s3, model_path, model_key, "application/octet-stream")
         manifest["frozen_scorer_r2_key"] = scorer_key
         manifest["development_refit_model_r2_key"] = model_key
         manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         upload(s3, manifest_path, f"phase4/frozen/runs/{run_id}/frozen_model_manifest.json", "application/json")
-        report["frozen_manifest_r2_key"] = f"phase4/frozen/runs/{run_id}/frozen_model_manifest.json"
+        report["frozen_manifest_r2_key"] = "phase4/frozen/latest/frozen_model_manifest.json"
         report["frozen_scorer_r2_key"] = scorer_key
         report["development_refit_model_r2_key"] = model_key
         report["artifacts"] = artifact_meta
