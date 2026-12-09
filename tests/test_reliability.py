@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from dashboard.reliability import (
-    calibration_by_fold, calibration_diagnostics, drift_report, fairness_diagnostics,
+    calibration_by_fold, calibration_diagnostics, drift_report, fairness_diagnostics, feature_timing_gate,
     fit_ood_detector, population_stability_index, score_ood,
 )
 
@@ -66,3 +66,14 @@ def test_categorical_drift_is_evaluated():
     cur = pd.Series(["A"] * 80 + ["B"] * 20)
     from dashboard.reliability import categorical_stability_index
     assert categorical_stability_index(ref, cur) > 0
+
+def test_feature_timing_gate_fails_closed_and_requires_exact_schema():
+    audit = pd.DataFrame({
+        "feature": ["A", "B"],
+        "available_at_decision": ["VERIFIED_PRE_DECISION", "NOT_VERIFIED"],
+    })
+    assert not feature_timing_gate(audit, ["A", "B"])
+    audit["available_at_decision"] = "VERIFIED_PRE_DECISION"
+    assert feature_timing_gate(audit, ["A", "B"])
+    assert not feature_timing_gate(audit, ["A", "B", "C"])
+    assert not feature_timing_gate(pd.concat([audit, audit.iloc[[0]]]), ["A", "B"])
