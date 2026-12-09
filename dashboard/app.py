@@ -30,7 +30,7 @@ APP_BUILD_ID="clean-application-only-scorer-2026-12-07-v4"
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
 from dashboard.batch_scoring import build_batch_results, export_batch_results
-from dashboard.reliability import calibration_diagnostics, fairness_diagnostics, drift_report, fit_ood_detector, score_ood, shap_contributions
+from dashboard.reliability import calibration_by_fold, calibration_diagnostics, fairness_diagnostics, drift_report, fit_ood_detector, score_ood, shap_contributions
 from dashboard.inference import (
     find_identifier_derived_features,
     prepare_features,
@@ -512,6 +512,15 @@ with analyst_tab:
        st.line_chart(cal["risk_deciles"].set_index("risk_decile")[["mean_predicted","observed_rate"]])
        st.dataframe(cal["risk_deciles"],use_container_width=True,hide_index=True)
       except Exception as exc: st.error(f"Calibration audit failed: {exc}")
+     fold_candidates=[x for x in columns if x not in {y_col,p_col}]
+     if fold_candidates:
+      fold_col=st.selectbox("Optional validation-fold identifier",fold_candidates,key="rel_fold")
+      if st.button("Check calibration stability by fold",key="run_fold_calibration"):
+       try:
+        fold_report=calibration_by_fold(labelled[y_col],labelled[p_col],labelled[fold_col])
+        st.dataframe(fold_report,use_container_width=True,hide_index=True)
+        st.caption("Fold-wise diagnostics are comparable only when fold assignment was predeclared and predictions are genuinely out-of-fold.")
+       except Exception as exc: st.error(f"Fold calibration audit failed: {exc}")
      group_candidates=[x for x in columns if x not in {y_col,p_col}]
      if group_candidates:
       group_col=st.selectbox("Protected / proxy group field for descriptive fairness review",group_candidates,key="rel_group")
