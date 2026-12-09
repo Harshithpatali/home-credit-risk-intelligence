@@ -9,7 +9,6 @@ on:
       - "tests/test_phase3_model_validation.py"
       - ".github/workflows/phase3-validation.yml"
       - "scripts/phase2_lightgbm_diagnostics.py"
-      - "requirements.txt"
 
 permissions:
   contents: read
