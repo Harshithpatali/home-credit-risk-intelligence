@@ -30,3 +30,17 @@ The production-style scoring gate must remain closed until all active model feat
 - `docs/FEATURE_AVAILABILITY_REGISTER.csv` — initial feature inventory.
 - `docs/feature_availability_audit.csv` — reviewable 125-feature evidence register.
 - `docs/PHASE7_FEATURE_GOVERNANCE.md` — governance and limitations.
+
+
+## Automated fail-closed validation
+
+Run:
+
+```bash
+python scripts/validate_feature_availability_audit.py
+pytest -q tests/test_feature_governance_validator.py tests/test_feature_availability_audit.py
+```
+
+The validator checks status vocabulary, duplicate/blank feature names and traceable reviewer evidence for every reviewed row. It returns `release_ready=false` while even one active feature is not `VERIFIED_PRE_DECISION`. A row cannot be marked verified or excluded without an evidence reference, reviewer and ISO-format review date. This validation checks register completeness; it cannot authenticate the truth of a source document or independently prove that an event preceded a historical decision.
+
+**Current result:** 125 active features; 125 `NOT_VERIFIED`; zero verified. Phase 6 remains research-only and blocked from production-style promotion.
