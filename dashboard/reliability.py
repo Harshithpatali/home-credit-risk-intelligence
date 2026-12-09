@@ -89,7 +89,7 @@ def _wilson_interval(successes: int, total: int, z: float = 1.96):
 
 def fairness_diagnostics(
     y_true, probabilities, groups, threshold: float = 0.5,
-    min_group_size: int = 30,
+    min_group_size: int = 30, bootstrap_replicates: int = 200, random_state: int = 42,
 ):
     """Descriptive subgroup metrics with Wilson CIs for FPR/FNR/selection rates.
 
@@ -101,6 +101,9 @@ def fairness_diagnostics(
         raise ValueError("groups must have the same length as labels.")
     if not 0 < threshold < 1:
         raise ValueError("threshold must be strictly between 0 and 1.")
+    if bootstrap_replicates < 0:
+        raise ValueError("bootstrap_replicates cannot be negative.")
+    rng = np.random.default_rng(random_state)
     rows = []
     pred = (p >= threshold).astype(int)
     frame = pd.DataFrame({"y": y, "p": p, "group": g.astype("string").fillna("__MISSING__"), "pred": pred})
@@ -114,11 +117,28 @@ def fairness_diagnostics(
         fpr_ci = _wilson_interval(int(fp), int(fp + tn))
         fnr_ci = _wilson_interval(int(fn), int(fn + tp))
         selection_ci = _wilson_interval(int(hh.sum()), n)
+        auc_value = float(roc_auc_score(yy, pp)) if np.unique(yy).size == 2 else np.nan
+        pr_value = float(average_precision_score(yy, pp)) if np.unique(yy).size == 2 else np.nan
+        brier_value = float(brier_score_loss(yy, pp))
+        boot = {"roc_auc": [], "pr_auc": [], "brier": []}
+        if bootstrap_replicates:
+            for _ in range(bootstrap_replicates):
+                sample = rng.integers(0, n, size=n)
+                by, bp = yy[sample], pp[sample]
+                if np.unique(by).size == 2:
+                    boot["roc_auc"].append(float(roc_auc_score(by, bp)))
+                    boot["pr_auc"].append(float(average_precision_score(by, bp)))
+                boot["brier"].append(float(brier_score_loss(by, bp)))
+        def ci(metric):
+            values = boot[metric]
+            return (tuple(np.quantile(values, [0.025, 0.975]).astype(float))
+                    if len(values) >= max(20, bootstrap_replicates // 2) else (np.nan, np.nan))
+        auc_ci, pr_ci, brier_ci = ci("roc_auc"), ci("pr_auc"), ci("brier")
         rows.append({
             "group": str(name), "n": n, "status": "DESCRIPTIVE_ONLY",
-            "roc_auc": float(roc_auc_score(yy, pp)) if np.unique(yy).size == 2 else np.nan,
-            "pr_auc": float(average_precision_score(yy, pp)) if np.unique(yy).size == 2 else np.nan,
-            "brier": float(brier_score_loss(yy, pp)),
+            "roc_auc": auc_value, "roc_auc_ci95_low": auc_ci[0], "roc_auc_ci95_high": auc_ci[1],
+            "pr_auc": pr_value, "pr_auc_ci95_low": pr_ci[0], "pr_auc_ci95_high": pr_ci[1],
+            "brier": brier_value, "brier_ci95_low": brier_ci[0], "brier_ci95_high": brier_ci[1],
             "false_positive_rate": float(fp / (fp + tn)) if fp + tn else np.nan,
             "fpr_ci95_low": fpr_ci[0], "fpr_ci95_high": fpr_ci[1],
             "false_negative_rate": float(fn / (fn + tp)) if fn + tp else np.nan,
