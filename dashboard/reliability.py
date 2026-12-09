@@ -34,6 +34,19 @@ def _validated_arrays(y_true: Iterable, probabilities: Iterable):
     return y, p
 
 
+
+def feature_timing_gate(audit: pd.DataFrame, feature_columns):
+    """Fail closed unless the audit exactly covers the active schema and every row is verified."""
+    required = {"feature", "available_at_decision"}
+    if not required.issubset(audit.columns):
+        return False
+    names = audit["feature"].astype(str)
+    expected = [str(x) for x in feature_columns]
+    if len(names) != len(expected) or not names.is_unique or set(names) != set(expected):
+        return False
+    return bool((audit["available_at_decision"].astype(str) == "VERIFIED_PRE_DECISION").all())
+
+
 def calibration_diagnostics(y_true, probabilities, n_bins: int = 10):
     """Return scalar calibration metrics and equal-frequency risk-decile table."""
     y, p = _validated_arrays(y_true, probabilities)
