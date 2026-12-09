@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from dashboard.reliability import (
-    calibration_diagnostics, drift_report, fairness_diagnostics,
+    calibration_by_fold, calibration_diagnostics, drift_report, fairness_diagnostics,
     fit_ood_detector, population_stability_index, score_ood,
 )
 
@@ -50,3 +50,12 @@ def test_drift_and_ood_reference_requirements():
     assert {"ood_score", "ood_flag"}.issubset(scored.columns)
     with pytest.raises(ValueError):
         fit_ood_detector(ref.iloc[:10])
+
+def test_calibration_stability_is_reported_per_fold():
+    y = np.array([0, 1] * 60)
+    p = np.where(y == 1, 0.65, 0.35)
+    folds = np.repeat([1, 2, 3], 40)
+    result = calibration_by_fold(y, p, folds)
+    assert len(result) == 3
+    assert set(result.status) == {"EVALUATED"}
+    assert {"calibration_intercept", "calibration_slope", "ece"}.issubset(result.columns)
