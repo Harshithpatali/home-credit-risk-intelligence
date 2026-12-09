@@ -37,14 +37,18 @@ def _validated_arrays(y_true: Iterable, probabilities: Iterable):
 
 def feature_timing_gate(audit: pd.DataFrame, feature_columns):
     """Fail closed unless the audit exactly covers the active schema and every row is verified."""
-    required = {"feature", "available_at_decision"}
+    required = {"feature", "available_at_decision", "evidence_reference", "reviewer", "review_date"}
     if not required.issubset(audit.columns):
         return False
     names = audit["feature"].astype(str)
     expected = [str(x) for x in feature_columns]
     if len(names) != len(expected) or not names.is_unique or set(names) != set(expected):
         return False
-    return bool((audit["available_at_decision"].astype(str) == "VERIFIED_PRE_DECISION").all())
+    verified = audit["available_at_decision"].astype(str) == "VERIFIED_PRE_DECISION"
+    evidence = audit["evidence_reference"].fillna("").astype(str).str.strip().ne("")
+    reviewers = audit["reviewer"].fillna("").astype(str).str.strip().ne("")
+    review_dates = pd.to_datetime(audit["review_date"], errors="coerce", utc=True).notna()
+    return bool((verified & evidence & reviewers & review_dates).all())
 
 
 def calibration_diagnostics(y_true, probabilities, n_bins: int = 10):
