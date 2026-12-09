@@ -160,8 +160,21 @@ def fairness_diagnostics(
             return (tuple(np.quantile(values, [0.025, 0.975]).astype(float))
                     if len(values) >= max(20, bootstrap_replicates // 2) else (np.nan, np.nan))
         auc_ci, pr_ci, brier_ci = ci("roc_auc"), ci("pr_auc"), ci("brier")
+        if np.unique(yy).size == 2:
+            group_calibration = calibration_diagnostics(yy, pp)
+            group_calibration_values = {
+                "calibration_intercept": group_calibration["calibration_intercept"],
+                "calibration_slope": group_calibration["calibration_slope"],
+                "calibration_ece": group_calibration["expected_calibration_error"],
+            }
+        else:
+            group_calibration_values = {
+                "calibration_intercept": np.nan, "calibration_slope": np.nan,
+                "calibration_ece": np.nan,
+            }
         rows.append({
             "group": str(name), "n": n, "status": "DESCRIPTIVE_ONLY",
+            **group_calibration_values,
             "roc_auc": auc_value, "roc_auc_ci95_low": auc_ci[0], "roc_auc_ci95_high": auc_ci[1],
             "pr_auc": pr_value, "pr_auc_ci95_low": pr_ci[0], "pr_auc_ci95_high": pr_ci[1],
             "brier": brier_value, "brier_ci95_low": brier_ci[0], "brier_ci95_high": brier_ci[1],
