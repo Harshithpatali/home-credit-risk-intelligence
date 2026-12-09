@@ -42,3 +42,10 @@ The existing `scripts/evaluate_frozen_external_cohort.py` implements a frozen-ev
 `external_validation_status = NOT_EVALUATED_COMPATIBLE_COHORT_UNAVAILABLE`
 
 Keep this status until all gates pass and the frozen evaluation report has been independently reviewed.
+
+
+## Important scorer-scope distinction
+
+The existing `scripts/evaluate_frozen_external_cohort.py` currently loads the Phase 4 frozen ensemble and requires its frozen feature schema (the historical full-feature pipeline). It does **not** evaluate the active Phase 6 application-only 125-feature Streamlit bundle. Phase 4's historical-feature lineage is also not independently point-in-time verified.
+
+Therefore, even if the current Phase 4 evaluator passes its own manifest and cohort checks, its result must not be presented as independent validation of the active Phase 6 scorer. A separate Phase 6 evaluator and manifest protocol must be implemented and reviewed before external results can be attributed to the active dashboard model.
