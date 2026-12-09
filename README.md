@@ -661,3 +661,15 @@ The new diagnostics do not retroactively create evidence. They become valid empi
 
 
 **Evaluator scope warning:** the existing Phase 4 frozen-cohort evaluator uses the historical full-feature pipeline and is not the active Phase 6 application-only 125-feature scorer. A Phase 4 evaluation result must not be presented as external validation of the current Streamlit model.
+
+
+---
+
+## Model governance status (December 2026)
+
+- **Phase 4:** nested development validation completed; nine-member LightGBM scorer, calibration and diagnostic threshold frozen. See [the Phase 4 baseline record](docs/PHASE4_FROZEN_BASELINE.md).
+- **Phase 7:** all 125 active Phase 6 features remain `NOT_VERIFIED` for point-in-time availability. Run `python scripts/validate_feature_availability_audit.py` to check the evidence register; current release status remains blocked.
+- **Phase 8:** no compatible independently matured external cohort has been approved. Follow [the cohort intake checklist](docs/PHASE8_COHORT_INTAKE.md) before evaluation.
+- **Release gate:** Phase 4 historical and Phase 6 application-only feature contracts are different. Phase 4 results must not be presented as validation of Phase 6. See [the model release gate](docs/MODEL_RELEASE_GATE.md).
+
+The Phase 4 workflow no longer runs automatically after Phase 3. Refreezing requires an explicit manual approval input and an independent script-side check. This is a research portfolio project, not an approved credit decision system.
