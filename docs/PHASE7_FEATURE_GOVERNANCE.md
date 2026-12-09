@@ -49,3 +49,6 @@ Use `python scripts/prune_r2_artifacts.py` for a dry run. Review the candidates 
 A second reviewable register is now available at [feature_availability_audit.csv](feature_availability_audit.csv). It includes source-family classification, field-specific evidence requirements, proxy-risk flags and explicit review fields for all 125 active features. All remain `NOT_VERIFIED`. A test compares the register against the frozen Phase 6 feature list and fails if a feature is omitted, duplicated, or silently marked verified.
 
 The Streamlit analyst workbench exposes calibration, fold stability, subgroup fairness, TreeSHAP, numeric drift and OOD diagnostics. These are analysis tools, not completed evidence: calibration and fairness require matured labelled observations; drift and OOD require a representative reference population. The app does not persist applicant-level scoring history.
+
+
+The Streamlit application now checks this audit register at startup. While any active feature remains `NOT_VERIFIED`, single and batch scoring controls remain disabled until the analyst explicitly acknowledges research-only use. This acknowledgement does not verify feature timing or authorise lending use.
