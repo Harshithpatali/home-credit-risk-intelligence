@@ -2,16 +2,10 @@ name: Home Credit — Phase 4 Nested Validation and Reliability
 
 on:
   workflow_dispatch:
-  push:
+  workflow_run:
+    workflows: ["Home Credit — Phase 3 Model Validation"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "scripts/phase4_nested_validation.py"
-      - "tests/test_phase4_nested_validation.py"
-      - ".github/workflows/phase4-reliability.yml"
-      - "scripts/phase2_lightgbm_diagnostics.py"
-      - "scripts/phase3_model_validation.py"
-      - "docs/PHASE5_TEMPORAL_EVALUATION_AND_RESPONSIBLE_USE.md"
-      - "requirements.txt"
 
 permissions:
   contents: read
@@ -22,6 +16,7 @@ concurrency:
 
 jobs:
   nested-reliability:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
