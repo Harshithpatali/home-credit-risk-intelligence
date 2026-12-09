@@ -264,6 +264,14 @@ st.sidebar.write(f"**Calibration:** {calibration_method}")
 st.sidebar.write(f"**Feature scope:** {bundle.get('feature_scope','unknown')}")
 st.sidebar.caption("Loaded from the verified application-only bundle and cached in the Streamlit process.")
 st.sidebar.caption(f"Dashboard build: {APP_BUILD_ID}")
+feature_audit_path=ROOT/"docs"/"feature_availability_audit.csv"
+point_in_time_verified=False
+if feature_audit_path.exists():
+    audit_status=pd.read_csv(feature_audit_path)["available_at_decision"].astype(str)
+    point_in_time_verified=bool((audit_status=="VERIFIED_PRE_DECISION").all() and len(audit_status)==len(feature_columns))
+if not point_in_time_verified:
+    st.sidebar.warning("Point-in-time feature availability is NOT VERIFIED. Scoring is research-only.")
+research_ack=st.sidebar.checkbox("I understand feature timing is unverified and will use scores for research only.",value=False)
 single_tab,batch_tab,evidence_tab,analyst_tab=st.tabs(["Single customer","Batch scoring","Model evidence","Analyst reliability"])
 with single_tab:
  st.subheader("Score one applicant")
@@ -273,7 +281,7 @@ with single_tab:
                     "home_credit_applicant_template.json","application/json")
  raw_json=st.text_area("Applicant feature JSON",value="{}",height=220,
                        help="Paste one JSON object. Use double quotes around every field name and text value.")
- if st.button("Estimate risk score",type="primary"):
+ if st.button("Estimate risk score",type="primary",disabled=(not point_in_time_verified and not research_ack)):
   try:
    payload=json.loads(raw_json)
    if not isinstance(payload,dict): raise ValueError("Input must be a single JSON object.")
@@ -328,7 +336,7 @@ with batch_tab:
      st.error("This CSV has column headers but no applicant rows. Add applicant rows before scoring.")
     elif len(data)>5000:
      st.error("For this free-tier demo, upload at most 5,000 rows.")
-    elif st.button("Score uploaded applicants",type="primary",key="run_batch_scoring"):
+    elif st.button("Score uploaded applicants",type="primary",key="run_batch_scoring",disabled=(not point_in_time_verified and not research_ack)):
      frame,_=prepare_features(data,bundle)
      probabilities=predict_probabilities(bundle,frame)
      results=build_batch_results(data,probabilities)
