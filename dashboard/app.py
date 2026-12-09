@@ -337,6 +337,9 @@ with batch_tab:
      results["Scored at UTC"]=batch_scored_at
      run_id=int(st.session_state.get("batch_run_id",0))+1
      st.session_state["batch_scored_at"]=batch_scored_at
+     history=list(st.session_state.get("batch_history",[]))
+     history.append({"scored_at_utc":batch_scored_at,"model_version":str(model_version),"applicants":int(len(results)),"mean_probability":float(results["Predicted probability"].mean()),"median_probability":float(results["Predicted probability"].median()),"p90_probability":float(results["Predicted probability"].quantile(0.90)),"missing_input_share":float(frame.isna().to_numpy().mean())})
+     st.session_state["batch_history"]=history[-20:]
      st.session_state["batch_run_id"]=run_id
      st.session_state["batch_results"]=results
      st.session_state["batch_features"]=frame
@@ -450,6 +453,12 @@ if upload is not None and st.session_state.get("batch_upload_digest")==upload_di
                      f"customer_{row['Customer ID']}_features.csv","text/csv",
                      key=f"download_customer_features_{run_id}")
  st.info(DISCLAIMER)
+
+if st.session_state.get("batch_history"):
+ st.subheader("Recent batch scoring comparison (current session only)")
+ history_frame=pd.DataFrame(st.session_state["batch_history"])
+ st.dataframe(history_frame,use_container_width=True,hide_index=True)
+ st.caption("Session-scoped aggregate history only: no applicant identifiers or feature rows are stored, and the history resets when the Streamlit session ends.")
 
 with evidence_tab:
  st.subheader("Model validation evidence")
