@@ -25,7 +25,7 @@ PHASE6_REPORT_PATH=REPORT_PATH
 DISCLAIMER=("Application-table-only portfolio research demonstration. Application-field timing has not been independently "
             "audited, and there is no independent temporal or external validation. Scores are not lending decisions, credit "
             "advice, eligibility determinations, or regulatory adverse-action reasons.")
-APP_BUILD_ID="clean-application-only-scorer-2026-12-07-v4"
+APP_BUILD_ID="analyst-reliability-workbench-2026-12-09-v1"
 
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
