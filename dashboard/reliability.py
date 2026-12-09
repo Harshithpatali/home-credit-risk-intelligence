@@ -182,8 +182,8 @@ def fairness_diagnostics(
             "fpr_ci95_low": fpr_ci[0], "fpr_ci95_high": fpr_ci[1],
             "false_negative_rate": float(fn / (fn + tp)) if fn + tp else np.nan,
             "fnr_ci95_low": fnr_ci[0], "fnr_ci95_high": fnr_ci[1],
-            "selection_rate_at_analysis_threshold": float(hh.mean()),
-            "selection_ci95_low": selection_ci[0], "selection_ci95_high": selection_ci[1],
+            "positive_prediction_rate_at_analysis_threshold": float(hh.mean()),
+            "positive_prediction_ci95_low": selection_ci[0], "positive_prediction_ci95_high": selection_ci[1],
         })
     return pd.DataFrame(rows)
 
@@ -305,6 +305,7 @@ def shap_contributions(model, frame: pd.DataFrame, max_rows: int = 1):
         if len(feature_names) != arr.shape[1]:
             feature_names = [f"feature_{i}" for i in range(arr.shape[1])]
         contributions = pd.DataFrame({"feature": feature_names, "shap_value": arr[0]})
+        contributions["direction"] = np.where(contributions["shap_value"] >= 0, "increases model output", "decreases model output")
         return contributions.reindex(contributions.shap_value.abs().sort_values(ascending=False).index)
     except Exception as exc:
         raise RuntimeError(f"TreeSHAP could not explain this model pipeline: {type(exc).__name__}: {exc}") from exc
