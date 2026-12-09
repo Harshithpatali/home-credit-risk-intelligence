@@ -638,3 +638,23 @@ The active 125-feature application-only scorer now has an explicit availability 
 The R2 bucket has been reduced to source data, current processed/feature outputs, latest audit snapshots and the active Phase 6 release. Historical run directories and superseded Phase 2–5 model/prediction artifacts were removed. To prevent accumulation, [scripts/prune_r2_artifacts.py](scripts/prune_r2_artifacts.py) provides an allow-list-based retention utility. It defaults to dry-run; deletion requires an explicit `--apply` flag. Its policy is covered by [tests/test_r2_retention.py](tests/test_r2_retention.py). The same policy is available through the manually triggered `Home Credit R2 Storage Maintenance` GitHub Actions workflow; its `apply` input defaults to false.
 
 **Remaining release blockers:** independent mature-cohort validation, verified temporal feature provenance, and subgroup/intersectional fairness evaluation. These cannot be solved by additional tuning on the current random development split, and the project remains a portfolio demonstration rather than a lending decision system.
+
+
+---
+
+## 12. Analyst reliability workbench (Phases 7–11)
+
+The dashboard now includes an **Analyst reliability** workbench alongside scoring and model evidence.
+
+- **Feature provenance:** `docs/feature_availability_audit.csv` lists all 125 active model features, their source family, evidence required and proxy-risk review flag. All 125 remain `NOT_VERIFIED`; application-table membership is not point-in-time proof.
+- **Calibration:** reliability diagram / equal-frequency decile table, calibration intercept and slope, expected calibration error (ECE), Brier skill against the cohort-prevalence baseline, and optional fold-wise stability.
+- **Fairness investigation:** subgroup ROC-AUC, PR-AUC, Brier score, false-positive/false-negative rates, selection rates at an explicitly analysis-only threshold, Wilson intervals for rates and bootstrap intervals for AUC/PR-AUC/Brier. Small groups are suppressed. Intersectional groups must be evaluated explicitly.
+- **Local explanations:** optional TreeSHAP for a single applicant when the bundled model and preprocessing pipeline are supported. SHAP values are associations with the model output, not causal effects or approved adverse-action reasons.
+- **Drift and OOD screening:** numeric PSI and reference-fitted Isolation Forest. Both require a representative, versioned reference population; the dashboard does not treat synthetic data or the scored batch itself as a valid reference.
+- **Scoring traceability:** batch exports include model version and UTC scoring timestamp. Applicant-level scoring history is not persisted; persistent history requires a governed database, retention controls and access policy.
+
+### What is not yet validated
+
+No compatible, independently matured external cohort has been accepted for direct external validation. Datasets with different target definitions, populations, outcome windows or feature lineage may support transferability research, but must not be reported as direct external validation. See [Phase 8 external validation gate](docs/PHASE8_EXTERNAL_VALIDATION_GATE.md).
+
+The new diagnostics do not retroactively create evidence. They become valid empirical findings only when run on suitable labelled evaluation data and representative reference populations. The current Phase 6 development metrics remain development estimates, not external performance. This remains a portfolio research demonstration, not a lending decision system.
