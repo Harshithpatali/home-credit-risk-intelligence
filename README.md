@@ -650,8 +650,8 @@ The dashboard now includes an **Analyst reliability** workbench alongside scorin
 - **Calibration:** reliability diagram / equal-frequency decile table, calibration intercept and slope, expected calibration error (ECE), Brier skill against the cohort-prevalence baseline, and optional fold-wise stability.
 - **Fairness investigation:** subgroup ROC-AUC, PR-AUC, calibration intercept/slope/ECE, Brier score, false-positive/false-negative rates, positive-prediction rates at an explicitly analysis-only threshold, Wilson intervals for rates and bootstrap intervals for AUC/PR-AUC/Brier. Small groups are suppressed. Intersectional groups must be evaluated explicitly.
 - **Local explanations:** optional TreeSHAP for a single applicant when the bundled model and preprocessing pipeline are supported. SHAP values are associations with the model output, not causal effects or approved adverse-action reasons.
-- **Drift and OOD screening:** numeric PSI and reference-fitted Isolation Forest. Both require a representative, versioned reference population; the dashboard does not treat synthetic data or the scored batch itself as a valid reference.
-- **Scoring traceability:** batch exports include model version and UTC scoring timestamp. Applicant-level scoring history is not persisted; persistent history requires a governed database, retention controls and access policy.
+- **Drift and OOD screening:** numeric and categorical PSI plus a numeric reference-fitted Isolation Forest. Both require a representative, versioned reference population; the dashboard does not treat synthetic data or the scored batch itself as a valid reference.
+- **Scoring traceability:** batch exports include model version and UTC scoring timestamp. A session-scoped comparison of recent batch aggregates is shown without applicant IDs or feature rows; it resets when the Streamlit session ends. Durable history requires a governed database, retention controls and access policy.
 
 ### What is not yet validated
 
