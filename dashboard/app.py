@@ -42,12 +42,68 @@ eda_data = analytics["eda"]
 quality_data = analytics["quality"]
 phase2f_data = analytics["phase2f"]
 st.title("Home Credit Risk Intelligence")
-st.caption("Exploratory analytics • Data quality • Model validation • Local inference")
+st.caption("Credit-risk research • Applicant scoring • Model evidence • Governance")
 st.warning(DISCLAIMER)
 
-eda_tab, cleaning_tab, metrics_tab = st.tabs([
-    "SQL EDA Dashboard", "Python Data Cleaning & Quality", "Model Metrics & Graphs"
+project_tab, eda_tab, cleaning_tab, metrics_tab = st.tabs([
+    "Project & Governance", "SQL EDA Dashboard", "Python Data Cleaning & Quality", "Model Metrics & Graphs"
 ])
+
+with project_tab:
+    st.subheader("Portfolio project overview")
+    st.markdown(
+        "An end-to-end credit-risk research workbench covering source-data audits, "
+        "application-only modelling, probability scoring, reliability diagnostics and release governance."
+    )
+    audit_path = ROOT / "docs" / "feature_availability_audit.csv"
+    if audit_path.exists():
+        try:
+            overview_audit = pd.read_csv(audit_path)
+            active_features = len(overview_audit)
+            not_verified = int((overview_audit.get("available_at_decision", pd.Series(dtype=str)).astype(str) == "NOT_VERIFIED").sum())
+        except Exception:
+            active_features, not_verified = 125, 125
+    else:
+        active_features, not_verified = 125, 125
+    overview_left, overview_mid, overview_right = st.columns(3)
+    overview_left.metric("Active Phase 6 features", f"{active_features:,}")
+    overview_mid.metric("Point-in-time not verified", f"{not_verified:,}")
+    overview_right.metric("Compatible external cohorts", "0 accepted")
+
+    st.markdown("#### Two separate model tracks")
+    phase4_col, phase6_col = st.columns(2)
+    with phase4_col:
+        st.markdown("**Phase 4 — frozen historical baseline**")
+        st.success("FROZEN · DEVELOPMENT RESEARCH ONLY")
+        st.write("Historical full-feature pipeline with a nine-member LightGBM scorer. Its scorer, calibration and diagnostic threshold are frozen.")
+        st.write("Repeated nested development ranges:")
+        st.metric("ROC-AUC", "0.78223–0.78351")
+        st.metric("PR-AUC", "0.27664–0.27820")
+        st.caption("These metrics belong only to Phase 4. They are not Phase 6 results, temporal validation or external validation.")
+        st.markdown("[Read the Phase 4 freeze record](https://github.com/Harshithpatali/home-credit-risk-intelligence/blob/main/docs/PHASE4_FROZEN_BASELINE.md)")
+    with phase6_col:
+        st.markdown("**Phase 6 — active application-only dashboard scorer**")
+        st.warning("RESEARCH ONLY · FEATURE TIMING NOT VERIFIED")
+        st.write("Separate application-only 125-feature inference bundle. Historical aggregates are excluded from this active scorer.")
+        st.metric("Feature availability status", f"{not_verified}/{active_features} NOT_VERIFIED")
+        st.write("No lending threshold is defined. No independent external cohort has been accepted.")
+        st.markdown("[Read the model release gate](https://github.com/Harshithpatali/home-credit-risk-intelligence/blob/main/docs/MODEL_RELEASE_GATE.md)")
+
+    st.markdown("#### What this application demonstrates")
+    st.markdown(
+        "- Single-applicant and batch probability scoring with downloadable results.\n"
+        "- Model schema, calibration metadata and feature-level inspection.\n"
+        "- Optional local TreeSHAP attribution where the bundled model supports it.\n"
+        "- SQL EDA, data-quality evidence, calibration and subgroup diagnostics.\n"
+        "- Population drift and out-of-distribution screening with uploaded reference data."
+    )
+    st.info("A predicted probability is not a decision, guarantee, confidence interval or approval recommendation. This public-data project is for portfolio demonstration and educational analysis only.")
+    st.markdown("#### Evidence and limitations")
+    st.markdown(
+        "- [125-feature evidence register](https://github.com/Harshithpatali/home-credit-risk-intelligence/blob/main/docs/feature_availability_audit.csv) — all active features remain NOT_VERIFIED.\n"
+        "- [Feature evidence desk review](https://github.com/Harshithpatali/home-credit-risk-intelligence/blob/main/docs/PHASE7_FEATURE_EVIDENCE_REVIEW.md) — AI-assisted desk review; human source-owner sign-off is pending.\n"
+        "- [Portfolio readiness and responsible-use note](https://github.com/Harshithpatali/home-credit-risk-intelligence/blob/main/docs/PORTFOLIO_READINESS.md)."
+    )
 
 with eda_tab:
     st.subheader("SQL exploratory data analysis")
