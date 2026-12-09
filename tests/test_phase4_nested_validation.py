@@ -239,3 +239,8 @@ def test_frozen_development_ensemble_rejects_empty_members():
 
     with pytest.raises(ValueError, match="at least one model"):
         predict_development_ensemble([], pd.DataFrame({"x": [1]}))
+
+
+def test_phase4_consumes_latest_phase3_publication():
+    from scripts.phase4_nested_validation import PHASE3_PREFIX
+    assert PHASE3_PREFIX == "phase3/validation/latest"
