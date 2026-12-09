@@ -77,6 +77,32 @@ def calibration_diagnostics(y_true, probabilities, n_bins: int = 10):
     }
 
 
+
+def calibration_by_fold(y_true, probabilities, fold_ids, n_bins: int = 10):
+    """Summarize calibration separately for pre-defined validation folds."""
+    y, p = _validated_arrays(y_true, probabilities)
+    folds = pd.Series(fold_ids).reset_index(drop=True)
+    if len(folds) != len(y):
+        raise ValueError("fold_ids must have the same length as labels.")
+    rows = []
+    for fold, indices in folds.groupby(folds, sort=True).groups.items():
+        idx = np.asarray(list(indices), dtype=int)
+        try:
+            result = calibration_diagnostics(y[idx], p[idx], n_bins=n_bins)
+            rows.append({
+                "fold": str(fold), "n": result["n"],
+                "prevalence": result["prevalence"], "brier_score": result["brier_score"],
+                "brier_skill_score": result["brier_skill_score"],
+                "ece": result["expected_calibration_error"],
+                "calibration_intercept": result["calibration_intercept"],
+                "calibration_slope": result["calibration_slope"],
+                "status": "EVALUATED",
+            })
+        except ValueError as exc:
+            rows.append({"fold": str(fold), "n": int(len(idx)), "status": f"NOT_EVALUATED: {exc}"})
+    return pd.DataFrame(rows)
+
+
 def _wilson_interval(successes: int, total: int, z: float = 1.96):
     if total == 0:
         return (np.nan, np.nan)
