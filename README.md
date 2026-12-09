@@ -658,3 +658,6 @@ The dashboard now includes an **Analyst reliability** workbench alongside scorin
 No compatible, independently matured external cohort has been accepted for direct external validation. Datasets with different target definitions, populations, outcome windows or feature lineage may support transferability research, but must not be reported as direct external validation. See [Phase 8 external validation gate](docs/PHASE8_EXTERNAL_VALIDATION_GATE.md).
 
 The new diagnostics do not retroactively create evidence. They become valid empirical findings only when run on suitable labelled evaluation data and representative reference populations. The current Phase 6 development metrics remain development estimates, not external performance. This remains a portfolio research demonstration, not a lending decision system.
+
+
+**Evaluator scope warning:** the existing Phase 4 frozen-cohort evaluator uses the historical full-feature pipeline and is not the active Phase 6 application-only 125-feature scorer. A Phase 4 evaluation result must not be presented as external validation of the current Streamlit model.
