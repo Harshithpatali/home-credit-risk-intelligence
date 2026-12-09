@@ -34,6 +34,9 @@ The bucket keeps only:
 - Current `processed/**` outputs and `processed/latest/reports/**` for reproducible feature engineering.
 - `features/latest/**` for future research and the current feature manifest.
 - `analysis/latest/**`, `audit/latest/**`, and Phase 1 latest audit evidence.
+- `phase3/validation/latest/**` as the current Phase 3 outputs consumed by Phase 4.
+- `phase4/frozen/latest/**` as the frozen scorer, development refit model and manifest required by future external evaluation.
+- `phase4/reliability/latest/**` as the current Phase 4 reliability report.
 - `phase6/clean-application-benchmark/latest/**` as the active scorer and benchmark evidence.
 
 Historical run directories, superseded Phase 2–5 outputs, old models and old prediction exports are not retained in R2. Reproducible scripts, tests and methodological documentation remain in Git.
