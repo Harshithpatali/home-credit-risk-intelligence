@@ -490,8 +490,39 @@ def upload(s3, local: Path, key: str, content_type=None):
     return {"r2_key": key, "bytes": size, "sha256": sha256_file(local)}
 
 
+def assert_frozen_baseline_is_protected(s3, allow_refreeze: bool = False):
+    """Prevent an ordinary Phase 4 run from replacing an existing frozen baseline.
+
+    Re-freezing is an explicit governance action, never an automatic consequence
+    of a new Phase 3 publication or a routine manual dispatch.
+    """
+    response = s3.list_objects_v2(
+        Bucket=BUCKET, Prefix="phase4/frozen/latest/", MaxKeys=100
+    )
+    existing = sorted(
+        item["Key"] for item in response.get("Contents", [])
+        if item.get("Key")
+    )
+    if existing and not allow_refreeze:
+        raise RuntimeError(
+            "Phase 4 baseline is already frozen. Refusing to overwrite "
+            f"phase4/frozen/latest/: {existing}. Set PHASE4_ALLOW_REFREEZE=true "
+            "only after a documented governance review."
+        )
+    return existing
+
+
 def main():
     s3 = phase2.get_s3()
+    allow_refreeze = os.getenv("PHASE4_ALLOW_REFREEZE", "").strip().lower() == "true"
+    existing_frozen_keys = assert_frozen_baseline_is_protected(
+        s3, allow_refreeze=allow_refreeze
+    )
+    print("PHASE4_FREEZE_GUARD", json.dumps({
+        "existing_frozen_keys": existing_frozen_keys,
+        "allow_refreeze": allow_refreeze,
+        "baseline_action": "explicit_refreeze" if existing_frozen_keys else "initial_freeze",
+    }, sort_keys=True))
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     with tempfile.TemporaryDirectory(prefix="home-credit-phase4-") as tmp:
         root = Path(tmp)
