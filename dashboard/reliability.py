@@ -248,14 +248,15 @@ def fit_ood_detector(reference: pd.DataFrame, contamination: float = 0.01, rando
     numeric = reference.select_dtypes(include=[np.number]).replace([np.inf, -np.inf], np.nan)
     if numeric.shape[1] == 0 or len(numeric) < 50:
         raise ValueError("OOD reference needs at least 50 rows and one numeric feature.")
+    fit_reference = numeric.sample(n=min(len(numeric), 20000), random_state=random_state)
     imputer = SimpleImputer(strategy="median", add_indicator=True)
-    x = imputer.fit_transform(numeric)
+    x = imputer.fit_transform(fit_reference)
     detector = IsolationForest(contamination=contamination, random_state=random_state)
     detector.fit(x)
     reference_scores = -detector.score_samples(x)
     threshold = float(np.quantile(reference_scores, 1 - contamination))
     return {"imputer": imputer, "detector": detector, "columns": list(numeric.columns),
-            "threshold": threshold, "reference_n": int(len(numeric)),
+            "threshold": threshold, "reference_n": int(len(numeric)), "fit_n": int(len(fit_reference)),
             "contamination": float(contamination)}
 
 
