@@ -468,7 +468,10 @@ def main():
             write_parquet(frame, path)
             key = f"phase3/validation/runs/{run_id}/{filename}"
             artifact_metadata[filename] = upload_artifact(s3, path, key)
+            latest_key = f"phase3/validation/latest/{filename}"
+            upload_artifact(s3, path, latest_key)
             print("PHASE3_R2_OK", key, path.stat().st_size)
+            print("PHASE3_R2_LATEST_OK", latest_key, path.stat().st_size)
 
         report["artifacts"] = artifact_metadata
         report_path = root / "phase3_validation_report.json"
