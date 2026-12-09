@@ -630,3 +630,11 @@ The next meaningful validation milestone is an independently sourced, fully matu
 ---
 
 *Maintained as a data-science portfolio project. Model status, dataset lineage, evaluation limitations, and release metadata should be reviewed before interpreting any displayed score.*
+
+## 15. Phase 7 feature governance and storage retention
+
+The active 125-feature application-only scorer now has an explicit availability register at [docs/FEATURE_AVAILABILITY_REGISTER.csv](docs/FEATURE_AVAILABILITY_REGISTER.csv). All fields are marked `NOT_VERIFIED` until source-level evidence establishes that each value was available before the original credit decision. This is intentional: the public Home Credit application table does not provide a verified per-row decision timestamp. The governance gates and evidence requirements are documented in [docs/PHASE7_FEATURE_GOVERNANCE.md](docs/PHASE7_FEATURE_GOVERNANCE.md).
+
+The R2 bucket has been reduced to source data, current processed/feature outputs, latest audit snapshots and the active Phase 6 release. Historical run directories and superseded Phase 2–5 model/prediction artifacts were removed. To prevent accumulation, [scripts/prune_r2_artifacts.py](scripts/prune_r2_artifacts.py) provides an allow-list-based retention utility. It defaults to dry-run; deletion requires an explicit `--apply` flag. Its policy is covered by [tests/test_r2_retention.py](tests/test_r2_retention.py).
+
+**Remaining release blockers:** independent mature-cohort validation, verified temporal feature provenance, and subgroup/intersectional fairness evaluation. These cannot be solved by additional tuning on the current random development split, and the project remains a portfolio demonstration rather than a lending decision system.
