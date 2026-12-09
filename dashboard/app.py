@@ -4,6 +4,7 @@ import json
 import hashlib
 from pathlib import Path
 import sys
+from datetime import datetime, timezone
 import joblib
 import numpy as np
 import pandas as pd
@@ -29,6 +30,7 @@ APP_BUILD_ID="clean-application-only-scorer-2026-12-07-v4"
 # --- Analytics workbench: SQL EDA, cleaning evidence and model metrics ---
 from dashboard.analytics import load_analytics, quality_summary
 from dashboard.batch_scoring import build_batch_results, export_batch_results
+from dashboard.reliability import calibration_diagnostics, fairness_diagnostics, drift_report, fit_ood_detector, score_ood, shap_contributions
 from dashboard.inference import (
     find_identifier_derived_features,
     prepare_features,
@@ -262,7 +264,7 @@ st.sidebar.write(f"**Calibration:** {calibration_method}")
 st.sidebar.write(f"**Feature scope:** {bundle.get('feature_scope','unknown')}")
 st.sidebar.caption("Loaded from the verified application-only bundle and cached in the Streamlit process.")
 st.sidebar.caption(f"Dashboard build: {APP_BUILD_ID}")
-single_tab,batch_tab,evidence_tab=st.tabs(["Single customer","Batch scoring","Model evidence"])
+single_tab,batch_tab,evidence_tab,analyst_tab=st.tabs(["Single customer","Batch scoring","Model evidence","Analyst reliability"])
 with single_tab:
  st.subheader("Score one applicant")
  st.caption(f"This bundle expects {len(feature_columns)} engineered features. Download the JSON template to get the exact field names and valid formatting.")
@@ -279,13 +281,17 @@ with single_tab:
     pd.DataFrame([payload]),bundle,allow_missing_columns=True
    )
    probability=float(predict_probabilities(bundle,frame)[0])
+   score_time=datetime.now(timezone.utc).isoformat(timespec="seconds")
+   st.session_state["last_single_frame"]=frame.copy()
+   st.session_state["last_single_probability"]=probability
+   st.session_state["last_single_scored_at"]=score_time
    st.metric("Estimated probability of payment difficulties",f"{probability:.2%}")
    if missing:
     st.warning(f"{len(missing)} model columns were omitted and supplied as null: {missing[:12]}. This score has incomplete feature coverage.")
    missing_share=float(frame.isna().mean(axis=1).iloc[0])
    if missing_share>0.50:
     st.warning(f"{missing_share:.1%} of this applicant's model inputs are null. Treat this estimate cautiously and provide the complete engineered feature profile.")
-   st.caption(f"Model version: {model_version} · Calibration: {calibration_method}")
+   st.caption(f"Model version: {model_version} · Calibration: {calibration_method} · Scored at {score_time} UTC")
    st.info(DISCLAIMER)
   except Exception as exc: st.error(f"Could not score this applicant: {exc}")
 with batch_tab:
@@ -326,7 +332,11 @@ with batch_tab:
      frame,_=prepare_features(data,bundle)
      probabilities=predict_probabilities(bundle,frame)
      results=build_batch_results(data,probabilities)
+     batch_scored_at=datetime.now(timezone.utc).isoformat(timespec="seconds")
+     results["Model version"]=str(model_version)
+     results["Scored at UTC"]=batch_scored_at
      run_id=int(st.session_state.get("batch_run_id",0))+1
+     st.session_state["batch_scored_at"]=batch_scored_at
      st.session_state["batch_run_id"]=run_id
      st.session_state["batch_results"]=results
      st.session_state["batch_features"]=frame
@@ -456,3 +466,103 @@ with evidence_tab:
  if report: st.json(report)
  else: st.info("Phase 6 benchmark evidence is not bundled; scoring should be reviewed against the published release report.")
  st.caption("No lending threshold is defined. This is a portfolio research demonstration, not an underwriting tool.")
+
+
+with analyst_tab:
+ st.subheader("Analyst reliability workbench")
+ st.warning("Diagnostics require the correct reference population and, for calibration/fairness, observed matured outcomes. Unlabelled batch scores cannot establish accuracy, fairness, or calibration.")
+ st.markdown("#### Applicant-level explanation")
+ last_frame=st.session_state.get("last_single_frame")
+ if last_frame is None:
+  st.info("Score a single applicant first. The app retains only that feature row in the current Streamlit session.")
+ else:
+  st.caption(f"Last single score: {st.session_state.get('last_single_probability',float('nan')):.2%} · {st.session_state.get('last_single_scored_at','unknown')} UTC")
+  if st.button("Generate local TreeSHAP explanation",key="generate_local_shap"):
+   try:
+    contributions=shap_contributions(bundle["model"],last_frame)
+    st.dataframe(contributions.head(20),use_container_width=True,hide_index=True)
+    st.caption("SHAP values are model-attribution values, not causal effects, reasons approved by a lender, or confidence intervals. Direction is relative to the explainer's expected value.")
+   except Exception as exc:
+    st.warning(f"Local TreeSHAP is unavailable for this bundle/model wrapper: {exc}")
+
+ st.divider()
+ st.markdown("#### Calibration and subgroup fairness")
+ labelled_file=st.file_uploader("Upload an independent labelled evaluation CSV",type=["csv"],key="reliability_labelled")
+ if labelled_file is not None:
+  try:
+   labelled=pd.read_csv(labelled_file)
+   if len(labelled)>500000:
+    st.error("Limit this interactive audit to 500,000 rows.")
+   elif len(labelled)<2:
+    st.error("The evaluation file has too few rows.")
+   else:
+    columns=labelled.columns.astype(str).tolist()
+    default_y=columns.index("TARGET") if "TARGET" in columns else 0
+    default_p=columns.index("Predicted probability") if "Predicted probability" in columns else (1 if len(columns)>1 else 0)
+    y_col=st.selectbox("Observed outcome column",columns,index=default_y,key="rel_y")
+    p_col=st.selectbox("Predicted probability column",columns,index=default_p,key="rel_p")
+    if y_col==p_col:
+     st.error("Choose different outcome and probability columns.")
+    else:
+     if st.button("Run calibration diagnostics",key="run_calibration_audit"):
+      try:
+       cal=calibration_diagnostics(labelled[y_col],labelled[p_col])
+       st.write({k:v for k,v in cal.items() if k!="risk_deciles"})
+       st.markdown("**Observed vs predicted rate by equal-frequency risk decile**")
+       st.line_chart(cal["risk_deciles"].set_index("risk_decile")[["mean_predicted","observed_rate"]])
+       st.dataframe(cal["risk_deciles"],use_container_width=True,hide_index=True)
+      except Exception as exc: st.error(f"Calibration audit failed: {exc}")
+     group_candidates=[x for x in columns if x not in {y_col,p_col}]
+     if group_candidates:
+      group_col=st.selectbox("Protected / proxy group field for descriptive fairness review",group_candidates,key="rel_group")
+      threshold=st.slider("Analysis-only threshold (not a lending policy)",0.01,0.99,0.50,0.01,key="fairness_threshold")
+      min_group=st.number_input("Minimum subgroup size",min_value=10,max_value=1000,value=30,step=10,key="fairness_min_group")
+      if st.button("Run subgroup fairness diagnostics",key="run_fairness_audit"):
+       try:
+        fairness=fairness_diagnostics(labelled[y_col],labelled[p_col],labelled[group_col],threshold=float(threshold),min_group_size=int(min_group))
+        st.dataframe(fairness,use_container_width=True,hide_index=True)
+        st.caption("Group ROC-AUC/PR-AUC, Brier score, FPR/FNR and selection-rate estimates are descriptive. Wilson 95% intervals are shown for rates; small groups are suppressed. Review intersectional groups separately. This is not a fairness certification.")
+       except Exception as exc: st.error(f"Fairness audit failed: {exc}")
+     else:
+      st.info("No separate group field is available in this evaluation file.")
+  except Exception as exc:
+   st.error(f"Could not read labelled evaluation CSV: {exc}")
+ else:
+  st.caption("Use only a properly matured, independently held-out cohort with compatible target semantics. The current project has no verified external cohort; do not upload a mismatched dataset and label it external validation.")
+
+ st.divider()
+ st.markdown("#### Population drift and out-of-distribution screening")
+ left,right=st.columns(2)
+ with left:
+  reference_file=st.file_uploader("Reference feature population CSV",type=["csv"],key="drift_reference")
+ with right:
+  current_file=st.file_uploader("Current feature population CSV",type=["csv"],key="drift_current")
+ if reference_file is not None and current_file is not None:
+  try:
+   reference=pd.read_csv(reference_file)
+   current=pd.read_csv(current_file)
+   if len(reference)>500000 or len(current)>500000:
+    st.error("Limit each interactive population to 500,000 rows.")
+   elif st.button("Compare population distributions",key="run_drift_audit"):
+    common=[x for x in feature_columns if x in reference.columns and x in current.columns]
+    if not common:
+     st.error("The two files have no common active model features.")
+    else:
+     drift=drift_report(reference[common],current[common],columns=common)
+     st.markdown("**Numeric feature PSI**")
+     st.dataframe(drift.sort_values("psi",ascending=False,na_position="last"),use_container_width=True,hide_index=True)
+     numeric_reference=reference[common].select_dtypes(include=[np.number])
+     numeric_current=current[common].reindex(columns=numeric_reference.columns)
+     try:
+      detector=fit_ood_detector(numeric_reference)
+      ood=score_ood(detector,numeric_current)
+      st.metric("Current rows flagged by reference Isolation Forest",f"{ood['ood_flag'].mean():.1%}")
+      st.dataframe(ood.head(100),use_container_width=True,hide_index=True)
+      st.caption("OOD flags are screening alerts, not proof of invalid records or model failure. Fit the detector on a representative, versioned training/reference population; these uploads are not persisted.")
+     except Exception as exc:
+      st.warning(f"OOD screening could not run: {exc}")
+  except Exception as exc:
+   st.error(f"Population comparison failed: {exc}")
+ else:
+  st.caption("Provide a versioned reference cohort and a current cohort. PSI is computed for numeric features; categorical drift requires a separate, predeclared category mapping.")
+ st.info("Model version and UTC scoring timestamps are attached to batch exports. This demo does not persist applicant-level scoring history; persistent history needs a governed database, retention policy, access controls and consent.")
