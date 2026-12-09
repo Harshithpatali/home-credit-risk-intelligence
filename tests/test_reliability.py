@@ -59,3 +59,9 @@ def test_calibration_stability_is_reported_per_fold():
     assert len(result) == 3
     assert set(result.status) == {"EVALUATED"}
     assert {"calibration_intercept", "calibration_slope", "ece"}.issubset(result.columns)
+
+def test_categorical_drift_is_evaluated():
+    ref = pd.Series(["A", "B"] * 50)
+    cur = pd.Series(["A"] * 80 + ["B"] * 20)
+    from dashboard.reliability import categorical_stability_index
+    assert categorical_stability_index(ref, cur) > 0
